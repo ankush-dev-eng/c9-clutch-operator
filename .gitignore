@@ -12,6 +12,11 @@ obj/
 .idea/**/tasks.xml
 .idea/**/usageView.xml
 
+# Rust Target Directory
+target/
+rust_reflex_engine/target/
+**/*.rs.bk
+
 # Node / Vite / Web
 node_modules/
 dist/
