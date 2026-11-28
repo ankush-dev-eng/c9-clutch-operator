@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/godot/">
+    <Project Path="godot/C9ClutchOperator.Godot.csproj">
+      <BuildType Project="Debug" />
+    </Project>
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/C9ClutchOperator.Core/C9ClutchOperator.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/C9ClutchOperator.Tests/C9ClutchOperator.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,72 @@
+using System.Collections.Generic;
+using C9ClutchOperator.Core.Engines;
+using C9ClutchOperator.Core.Models;
+using Xunit;
+
+namespace C9ClutchOperator.Tests
+{
+    public class ScoringEngineTests
+    {
+        private readonly ClutchScoringEngine _engine = new();
+
+        [Fact]
+        public void EvaluateAction_WhenOptimalAndFast_AwardsFullPointsAndSpeedBonus()
+        {
+            var scenario = ScenarioFactory.CreateStandardBoothRounds()[0];
+            var action = scenario.Actions[1]; // call-a-crossfire (Optimal: 1000 base)
+
+            var result = _engine.EvaluateAction(scenario, action.Id, 210, 1.0);
+
+            Assert.True(result.IsSuccess);
+            Assert.True(result.PointsAwarded >= 1500, $"Expected >= 1500 for 210ms speed bonus, got {result.PointsAwarded}");
+            Assert.Contains("CLUTCH GOD", result.Feedback);
+        }
+
+        [Fact]
+        public void EvaluateAction_WhenSuboptimal_ResetsStreakAndGivesMinimalPoints()
+        {
+            var scenario = ScenarioFactory.CreateStandardBoothRounds()[0];
+            var action = scenario.Actions[0]; // call-a-fast-rotate (Sub-optimal)
+
+            var result = _engine.EvaluateAction(scenario, action.Id, 200, 2.0);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(50, result.PointsAwarded);
+            Assert.Contains("Sub-optimal", result.Feedback);
+        }
+
+        [Theory]
+        [InlineData(1.0, true, 1.5)]
+        [InlineData(1.5, true, 2.0)]
+        [InlineData(2.0, true, 2.5)]
+        [InlineData(2.5, true, 3.0)]
+        [InlineData(3.0, true, 3.0)] // Cap at 3.0x
+        [InlineData(2.5, false, 1.0)] // Reset on miss
+        public void CalculateNextMultiplier_BehavesAccordingToStreak(double current, bool success, double expected)
+        {
+            double next = _engine.CalculateNextMultiplier(current, success);
+            Assert.Equal(expected, next);
+        }
+
+        [Fact]
+        public void FinalizeSession_CalculatesCorrectAccuracyAndSPlusRank()
+        {
+            var history = new List<ReactionResult>
+            {
+                new("r1", 200, true, "act1", 2500, 1.0, "ok"),
+                new("r2", 190, true, "act2", 3000, 1.5, "ok"),
+                new("r3", 220, true, "act3", 3500, 2.0, "ok"),
+                new("r4", 250, true, "act4", 4000, 2.5, "ok"),
+                new("r5", 300, true, "act5", 4500, 3.0, "ok")
+            };
+
+            var session = _engine.FinalizeSession("test-session", "Cloud9_Ace", history);
+
+            Assert.Equal(17500, session.TotalScore);
+            Assert.Equal(100.0, session.AccuracyPercentage);
+            Assert.Equal(5, session.MaxStreak);
+            Assert.Equal(OperatorRank.SPlus, session.FinalRank);
+            Assert.Equal("Cloud9 Stage IGL & Major MVP", session.RankTitle);
+        }
+    }
+}

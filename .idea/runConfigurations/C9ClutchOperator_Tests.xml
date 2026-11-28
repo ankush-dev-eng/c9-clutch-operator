@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Run All C# Tests" type="DotNetProjectsApplicationType" factoryName=".NET Project">
+    <option name="EXE_PATH" value="dotnet" />
+    <option name="PROGRAM_PARAMETERS" value="test --logger console;verbosity=normal" />
+    <option name="WORKING_DIRECTORY" value="$PROJECT_DIR$" />
+    <option name="PASS_PARENT_ENVS" value="true" />
+    <method v="2">
+      <option name="Build" />
+    </method>
+  </configuration>
+</component>

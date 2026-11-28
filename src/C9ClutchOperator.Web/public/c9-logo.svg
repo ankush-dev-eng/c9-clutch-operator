@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+  <rect width="100" height="100" rx="20" fill="#0A1128"/>
+  <circle cx="50" cy="50" r="38" stroke="#00A3E0" stroke-width="4"/>
+  <!-- Stylized Cloud9 Clouds Geometry -->
+  <path d="M35 55 A15 15 0 0 1 65 55 A12 12 0 0 1 78 68 A8 8 0 0 1 70 76 L30 76 A10 10 0 0 1 20 66 A11 11 0 0 1 35 55 Z" fill="#00A3E0" />
+  <circle cx="50" cy="38" r="8" fill="#00F0FF" />
+</svg>

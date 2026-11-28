@@ -1,0 +1,31 @@
+# Top-most EditorConfig file for Cloud9 Clutch Operator (JetBrains Rider / .NET / Web)
+root = true
+
+# Universal rules
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# C# Source Code
+[*.cs]
+indent_size = 4
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_using_directive_placement = outside_namespace:suggestion
+dotnet_sort_system_directives_first = true
+dotnet_style_qualification_for_field = false:suggestion
+dotnet_style_qualification_for_property = false:suggestion
+dotnet_style_qualification_for_method = false:suggestion
+dotnet_style_qualification_for_event = false:suggestion
+
+# Web Frontend (JavaScript, JSX, JSON, CSS)
+[*.{js,jsx,ts,tsx,json,css,html}]
+indent_size = 2
+quote_type = single
+
+# Godot Project & Configs
+[*.{godot,tscn,tres}]
+indent_size = 4

@@ -1,0 +1,45 @@
+# .NET and JetBrains Rider
+bin/
+obj/
+*.user
+*.userosscache
+*.suo
+*.userprefs
+.vs/
+.idea/**/workspace.xml
+.idea/**/shelf/
+.idea/**/contentModel.xml
+.idea/**/tasks.xml
+.idea/**/usageView.xml
+
+# Node / Vite / Web
+node_modules/
+dist/
+dist-ssr/
+*.local
+.env
+.env.*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Godot / Unity / Build Artifacts
+.godot/
+*.translation
+*.import
+.import/
+export/
+export_presets.cfg
+Build/
+Builds/
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+
+# OS Files
+.DS_Store
+Thumbs.db
+desktop.ini
