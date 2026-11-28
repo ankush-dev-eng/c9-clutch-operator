@@ -1,30 +1,23 @@
 ; Engine configuration file.
 ; It's best edited using the editor UI and not directly,
-; since the parameters that go here are not all obvious.
-;
-; Format:
-;   [section] ; section goes between []
-;   param=value ; assign values to parameters
+; but since it is all text you can easily edit it if you need to.
 
 config_version=5
-
-[animation]
-
-compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
 config/name="Cloud9 Clutch Operator"
-config/description="60-second clutch reaction and tactical call booth mini-game built with JetBrains Rider and Godot C#."
+config/description="60-second 3D First-Person tactical clutch reaction and defusal booth mini-game built with JetBrains Rider and Godot 3D."
 config/version="1.0.0"
-run/main_scene="res://scenes/MainBoothArena.tscn"
-config/features=PackedStringArray("4.8", "C#", "GL Compatibility")
+run/main_scene="res://scenes/Arena3D.tscn"
+config/features=PackedStringArray("4.3", "C#", "GL Compatibility")
 config/icon="res://icon.svg"
 
 [display]
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/size/mode=0
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
