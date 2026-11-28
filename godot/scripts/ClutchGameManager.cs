@@ -12,6 +12,13 @@ namespace C9ClutchOperator.GodotGame
         [Export] public int TotalScore = 0;
         [Export] public float CurrentMultiplier = 1.0f;
 
+        private Label? _timerLabel;
+        private Label? _scoreLabel;
+        private Label? _roundLabel;
+        private Label? _feedbackLabel;
+        private TacticalCrosshair? _crosshair;
+        private TacticalRadarView? _radarView;
+
         private readonly ClutchScoringEngine _scoringEngine = new();
         private readonly List<ReactionResult> _sessionHistory = new();
         private IReadOnlyList<ClutchScenario> _scenarios = new List<ClutchScenario>();
@@ -20,7 +27,18 @@ namespace C9ClutchOperator.GodotGame
 
         public override void _Ready()
         {
-            GD.Print("[Cloud9 Clutch Operator] Initializing Godot C# Booth Game Loop...");
+            _timerLabel = GetNodeOrNull<Label>("TimerLabel");
+            _scoreLabel = GetNodeOrNull<Label>("ScoreLabel");
+            _roundLabel = GetNodeOrNull<Label>("RoundLabel");
+            _feedbackLabel = GetNodeOrNull<Label>("FeedbackLabel");
+            _crosshair = GetNodeOrNull<TacticalCrosshair>("TacticalCrosshair");
+            _radarView = GetNodeOrNull<TacticalRadarView>("RadarCenter/TacticalRadarView");
+
+            if (_radarView != null)
+            {
+                _radarView.TargetHit += OnTargetHit;
+            }
+
             _scenarios = ScenarioFactory.CreateStandardBoothRounds();
             StartSession();
         }
@@ -33,7 +51,7 @@ namespace C9ClutchOperator.GodotGame
             _currentScenarioIndex = 0;
             _sessionHistory.Clear();
             _roundStartTimeMs = Time.GetTicksMsec();
-            GD.Print($"[Round 1] Starting scenario: {_scenarios[0].Title} on {_scenarios[0].MapName}");
+            UpdateHUD();
         }
 
         public override void _Process(double delta)
@@ -46,6 +64,44 @@ namespace C9ClutchOperator.GodotGame
                     SessionTimeRemaining = 0;
                     OnSessionComplete();
                 }
+
+                if (_timerLabel != null)
+                {
+                    _timerLabel.Text = $"{SessionTimeRemaining:F1}s";
+                    _timerLabel.Modulate = SessionTimeRemaining <= 10.0f ? Colors.Crimson : (SessionTimeRemaining <= 25.0f ? Colors.Gold : new Color("#00A3E0"));
+                }
+            }
+        }
+
+        public override void _Input(InputEvent @event)
+        {
+            if (@event is InputEventKey keyEvent && keyEvent.Pressed && !keyEvent.Echo)
+            {
+                if (keyEvent.Keycode == Key.Key1) SubmitActionIndex(0);
+                else if (keyEvent.Keycode == Key.Key2) SubmitActionIndex(1);
+                else if (keyEvent.Keycode == Key.Key3) SubmitActionIndex(2);
+                else if (keyEvent.Keycode == Key.Key4) SubmitActionIndex(3);
+                else if (keyEvent.Keycode == Key.Space) SubmitActionIndex(0); // Quick trigger
+            }
+        }
+
+        private void SubmitActionIndex(int index)
+        {
+            if (_currentScenarioIndex >= _scenarios.Count) return;
+            var scenario = _scenarios[_currentScenarioIndex];
+            if (index < scenario.Actions.Count)
+            {
+                SubmitAction(scenario.Actions[index].Id);
+            }
+        }
+
+        private void OnTargetHit(int latencyMs)
+        {
+            _crosshair?.TriggerRecoil(12.0f);
+            if (_currentScenarioIndex < _scenarios.Count)
+            {
+                var scenario = _scenarios[_currentScenarioIndex];
+                SubmitAction(scenario.Actions[0].Id);
             }
         }
 
@@ -63,13 +119,21 @@ namespace C9ClutchOperator.GodotGame
             CurrentMultiplier = (float)_scoringEngine.CalculateNextMultiplier(CurrentMultiplier, result.IsSuccess);
             _sessionHistory.Add(result);
 
-            GD.Print($"[Action Submitted] {result.Feedback} -> +{result.PointsAwarded} pts (Streak: {CurrentMultiplier:F1}x)");
+            if (_feedbackLabel != null)
+            {
+                _feedbackLabel.Text = result.Feedback;
+                _feedbackLabel.Modulate = result.IsSuccess ? Colors.Cyan : Colors.Salmon;
+            }
+
+            _crosshair?.TriggerRecoil(6.0f);
 
             // Advance scenario
             _currentScenarioIndex++;
             if (_currentScenarioIndex < _scenarios.Count)
             {
                 _roundStartTimeMs = Time.GetTicksMsec();
+                _radarView?.LoadDefaultBlips();
+                UpdateHUD();
             }
             else
             {
@@ -77,11 +141,27 @@ namespace C9ClutchOperator.GodotGame
             }
         }
 
+        private void UpdateHUD()
+        {
+            if (_scoreLabel != null)
+            {
+                _scoreLabel.Text = $"SCORE: {TotalScore} | STREAK: {CurrentMultiplier:F1}x";
+            }
+            if (_roundLabel != null && _currentScenarioIndex < _scenarios.Count)
+            {
+                var s = _scenarios[_currentScenarioIndex];
+                _roundLabel.Text = $"ROUND {_currentScenarioIndex + 1}/5: {s.Title.ToUpper()} ({s.MapName})";
+            }
+        }
+
         private void OnSessionComplete()
         {
             var summary = _scoringEngine.FinalizeSession(Guid.NewGuid().ToString(), "Booth_Contender", _sessionHistory);
-            GD.Print($"=== SESSION FINISHED ===");
-            GD.Print($"Final Score: {summary.TotalScore} | Rank: {summary.FinalRank} ({summary.RankTitle}) | Accuracy: {summary.AccuracyPercentage}%");
+            if (_feedbackLabel != null)
+            {
+                _feedbackLabel.Text = $"CHALLENGE COMPLETE! RANK {summary.FinalRank} ({summary.RankTitle}) - SCORE: {summary.TotalScore}";
+                _feedbackLabel.Modulate = Colors.Gold;
+            }
         }
     }
 }

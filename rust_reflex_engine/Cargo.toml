@@ -1,0 +1,16 @@
+[package]
+name = "c9-reflex-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Cloud9 Clutch Operator Team"]
+description = "High-precision sub-millisecond reflex benchmark, mouse flick trajectory analysis, and Fitts's law throughput engine for Cloud9 Clutch Operator."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[dev-dependencies]
+approx = "0.5"
