@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3 uid="uid://c9arena3d001"]
+[gd_scene load_steps=22 format=3 uid="uid://c9arena3d001"]
 
 [ext_resource type="Script" path="res://scripts/ClutchManager3D.cs" id="1_manager"]
 [ext_resource type="Script" path="res://scripts/FPSController3D.cs" id="2_player"]
@@ -7,10 +7,10 @@
 [ext_resource type="Script" path="res://scripts/QuantumCore3D.cs" id="5_core"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
-sky_top_color = Color(0.0196078, 0.0431373, 0.0784314, 1)
-sky_horizon_color = Color(0.0392157, 0.0862745, 0.156863, 1)
-ground_bottom_color = Color(0.0117647, 0.0235294, 0.0431373, 1)
-ground_horizon_color = Color(0.0392157, 0.0862745, 0.156863, 1)
+sky_top_color = Color(0.04, 0.1, 0.2, 1)
+sky_horizon_color = Color(0.08, 0.18, 0.32, 1)
+ground_bottom_color = Color(0.02, 0.04, 0.08, 1)
+ground_horizon_color = Color(0.08, 0.18, 0.32, 1)
 
 [sub_resource type="Sky" id="Sky_env"]
 sky_material = SubResource("ProceduralSkyMaterial_sky")
@@ -19,55 +19,64 @@ sky_material = SubResource("ProceduralSkyMaterial_sky")
 background_mode = 2
 sky = SubResource("Sky_env")
 ambient_light_source = 2
-ambient_light_color = Color(0.05, 0.1, 0.18, 1)
-ambient_light_energy = 1.2
+ambient_light_color = Color(0.18, 0.28, 0.42, 1)
+ambient_light_energy = 1.8
 tonemap_mode = 3
 glow_enabled = true
-glow_intensity = 0.8
-glow_bloom = 0.25
+glow_intensity = 0.6
+glow_bloom = 0.2
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
+size = Vector3(44, 1, 44)
 
 [sub_resource type="StandardMaterial3D" id="Mat_Floor"]
-albedo_color = Color(0.06, 0.08, 0.12, 1)
-metallic = 0.4
-roughness = 0.6
+albedo_color = Color(0.1, 0.14, 0.2, 1)
+metallic = 0.3
+roughness = 0.7
 
 [sub_resource type="StandardMaterial3D" id="Mat_Wall"]
-albedo_color = Color(0.08, 0.11, 0.16, 1)
-metallic = 0.6
-roughness = 0.4
+albedo_color = Color(0.12, 0.16, 0.24, 1)
+metallic = 0.5
+roughness = 0.5
 
 [sub_resource type="StandardMaterial3D" id="Mat_Platform"]
-albedo_color = Color(0.05, 0.14, 0.22, 1)
+albedo_color = Color(0.08, 0.2, 0.32, 1)
 emission_enabled = true
 emission = Color(0, 0.639216, 0.878431, 1)
-emission_energy_multiplier = 0.6
+emission_energy_multiplier = 0.8
 
 [sub_resource type="StandardMaterial3D" id="Mat_Crate"]
-albedo_color = Color(0.08, 0.18, 0.28, 1)
+albedo_color = Color(0.12, 0.24, 0.36, 1)
 emission_enabled = true
 emission = Color(0, 0.941176, 1, 1)
-emission_energy_multiplier = 0.4
+emission_energy_multiplier = 0.5
 
 [sub_resource type="StandardMaterial3D" id="Mat_Core"]
-albedo_color = Color(1, 0.2, 0.4, 1)
+albedo_color = Color(1, 0.2, 0.35, 1)
 emission_enabled = true
-emission = Color(1, 0.2, 0.4, 1)
+emission = Color(1, 0.2, 0.35, 1)
 emission_energy_multiplier = 4.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_Gun"]
-albedo_color = Color(0.12, 0.14, 0.18, 1)
-metallic = 0.85
-roughness = 0.25
+albedo_color = Color(0.15, 0.18, 0.24, 1)
+metallic = 0.9
+roughness = 0.2
 
 [sub_resource type="StandardMaterial3D" id="Mat_GunTrim"]
 albedo_color = Color(0, 0.941176, 1, 1)
 emission_enabled = true
 emission = Color(0, 0.941176, 1, 1)
-emission_energy_multiplier = 3.5
+emission_energy_multiplier = 3.0
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_player"]
 radius = 0.45
 height = 1.8
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_head"]
+radius = 0.3
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_torso"]
+size = Vector3(0.7, 1.0, 0.5)
 
 [node name="Arena3D" type="Node3D"]
 script = ExtResource("1_manager")
@@ -76,60 +85,90 @@ script = ExtResource("1_manager")
 environment = SubResource("Environment_main")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 18, 0)
-light_color = Color(0.85, 0.92, 1, 1)
-light_energy = 1.6
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 22, 0)
+light_color = Color(0.9, 0.95, 1, 1)
+light_energy = 2.2
 shadow_enabled = true
+
+[node name="ArenaSpotlightCenter" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, -4.37114e-08, 1, 0, -1, -4.37114e-08, 0, 14, -6)
+light_color = Color(0.6, 0.85, 1, 1)
+light_energy = 5.0
+spot_range = 22.0
+spot_angle = 50.0
+
+[node name="HeavenSpotlight" type="SpotLight3D" parent="."]
+transform = Transform3D(0.707107, 0.5, -0.5, 0, 0.707107, 0.707107, 0.707107, -0.5, 0.5, 6, 8, -6)
+light_color = Color(0, 0.941176, 1, 1)
+light_energy = 4.0
+spot_range = 18.0
+spot_angle = 45.0
 
 [node name="Map" type="Node3D" parent="."]
 
-[node name="Floor" type="CSGBox3D" parent="Map"]
+[node name="SolidFloorBody" type="StaticBody3D" parent="Map"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Map/SolidFloorBody"]
+shape = SubResource("BoxShape3D_floor")
+
+[node name="FloorVisual" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.25, 0)
+use_collision = true
 size = Vector3(40, 0.5, 40)
 material = SubResource("Mat_Floor")
 
 [node name="WallNorth" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, -20)
+use_collision = true
 size = Vector3(40, 8, 1)
 material = SubResource("Mat_Wall")
 
 [node name="WallSouth" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 20)
+use_collision = true
 size = Vector3(40, 8, 1)
 material = SubResource("Mat_Wall")
 
 [node name="WallEast" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 4, 0)
+use_collision = true
 size = Vector3(1, 8, 40)
 material = SubResource("Mat_Wall")
 
 [node name="WallWest" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 4, 0)
+use_collision = true
 size = Vector3(1, 8, 40)
 material = SubResource("Mat_Wall")
 
 [node name="SitePlatform" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, -6)
+use_collision = true
 size = Vector3(14, 0.3, 14)
 material = SubResource("Mat_Platform")
 
 [node name="CrateA" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.5, 1.1, -4)
+use_collision = true
 size = Vector3(2.2, 2.2, 2.2)
 material = SubResource("Mat_Crate")
 
 [node name="CrateB" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.5, 1.6, -7.5)
+use_collision = true
 size = Vector3(2.2, 3.2, 2.2)
 material = SubResource("Mat_Crate")
 
 [node name="HeavenPlatform" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 4.0, -11)
+use_collision = true
 size = Vector3(9, 0.4, 6)
 material = SubResource("Mat_Wall")
 
 [node name="CatwalkPlatform" type="CSGBox3D" parent="Map"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 3.0, -4)
+use_collision = true
 size = Vector3(5, 0.4, 16)
 material = SubResource("Mat_Wall")
 
@@ -139,10 +178,14 @@ script = ExtResource("5_core")
 
 [node name="BasePedestal" type="CSGBox3D" parent="Map/QuantumCore3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
+use_collision = true
 size = Vector3(1.2, 0.3, 1.2)
 material = SubResource("Mat_Wall")
 
-[node name="CoreCylinder" type="CSGCylinder3D" parent="Map/QuantumCore3D"]
+[node name="CoreCylinder" type="MeshInstance3D" parent="Map/QuantumCore3D"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+
+[node name="CylinderCSG" type="CSGCylinder3D" parent="Map/QuantumCore3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
 radius = 0.3
 height = 0.8
@@ -192,6 +235,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
 radius = 0.24
 material = SubResource("Mat_Core")
 
+[node name="HeadArea" type="Area3D" parent="Map/HeavenBot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
+
+[node name="HeadCollision" type="CollisionShape3D" parent="Map/HeavenBot/HeadArea"]
+shape = SubResource("SphereShape3D_head")
+
+[node name="BodyArea" type="Area3D" parent="Map/HeavenBot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+
+[node name="BodyCollision" type="CollisionShape3D" parent="Map/HeavenBot/BodyArea"]
+shape = SubResource("BoxShape3D_torso")
+
 [node name="StatusLabel" type="Label3D" parent="Map/HeavenBot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 0)
 billboard = 1
@@ -214,6 +269,18 @@ material = SubResource("Mat_Wall")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
 radius = 0.24
 material = SubResource("Mat_Core")
+
+[node name="HeadArea" type="Area3D" parent="Map/CatwalkBot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
+
+[node name="HeadCollision" type="CollisionShape3D" parent="Map/CatwalkBot/HeadArea"]
+shape = SubResource("SphereShape3D_head")
+
+[node name="BodyArea" type="Area3D" parent="Map/CatwalkBot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+
+[node name="BodyCollision" type="CollisionShape3D" parent="Map/CatwalkBot/BodyArea"]
+shape = SubResource("BoxShape3D_torso")
 
 [node name="StatusLabel" type="Label3D" parent="Map/CatwalkBot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 0)
@@ -238,6 +305,18 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
 radius = 0.24
 material = SubResource("Mat_Core")
 
+[node name="HeadArea" type="Area3D" parent="Map/SiteFlankBot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.45, 0)
+
+[node name="HeadCollision" type="CollisionShape3D" parent="Map/SiteFlankBot/HeadArea"]
+shape = SubResource("SphereShape3D_head")
+
+[node name="BodyArea" type="Area3D" parent="Map/SiteFlankBot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+
+[node name="BodyCollision" type="CollisionShape3D" parent="Map/SiteFlankBot/BodyArea"]
+shape = SubResource("BoxShape3D_torso")
+
 [node name="StatusLabel" type="Label3D" parent="Map/SiteFlankBot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.9, 0)
 billboard = 1
@@ -245,24 +324,26 @@ font_size = 24
 text = "SITE FLANK BOT"
 
 [node name="Player" type="CharacterBody3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 10)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 10)
 script = ExtResource("2_player")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_player")
 
 [node name="Head" type="Node3D" parent="Player"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
 
 [node name="Camera3D" type="Camera3D" parent="Player/Head"]
 fov = 103.0
+near = 0.02
 
 [node name="AimRay" type="RayCast3D" parent="Player/Head/Camera3D"]
 target_position = Vector3(0, 0, -60)
 collide_with_areas = true
 
 [node name="WeaponHolder" type="Node3D" parent="Player/Head/Camera3D"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.24, -0.2, -0.42)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, -0.25, -0.45)
 
 [node name="Weapon3D" type="Node3D" parent="Player/Head/Camera3D/WeaponHolder"]
 script = ExtResource("3_weapon")
@@ -285,6 +366,7 @@ material = SubResource("Mat_GunTrim")
 
 [node name="MuzzleFlashLight" type="OmniLight3D" parent="Player/Head/Camera3D/WeaponHolder/Weapon3D"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, -0.68)
+visible = false
 light_color = Color(0, 0.941176, 1, 1)
 light_energy = 4.0
 omni_range = 4.0

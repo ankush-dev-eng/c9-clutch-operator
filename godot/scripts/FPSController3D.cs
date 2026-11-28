@@ -5,12 +5,12 @@ namespace C9ClutchOperator.GodotGame
 {
     public partial class FPSController3D : CharacterBody3D
     {
-        [Export] public float WalkSpeed = 6.0f;
-        [Export] public float SprintSpeed = 9.0f;
-        [Export] public float JumpVelocity = 5.0f;
+        [Export] public float WalkSpeed = 7.0f;
+        [Export] public float SprintSpeed = 10.5f;
+        [Export] public float JumpVelocity = 6.0f;
         [Export] public float MouseSensitivity = 0.0022f;
 
-        private float _gravity = ProjectSettings.GetSetting("physics/3d/default_gravity").AsSingle();
+        private float _gravity = 14.0f;
         private Node3D? _head;
         private Camera3D? _camera;
         private RayCast3D? _aimRay;
@@ -20,6 +20,8 @@ namespace C9ClutchOperator.GodotGame
 
         private Vector2 _mouseInput = Vector2.Zero;
         private bool _isMouseCaptured = true;
+        private float _bobTimer = 0.0f;
+        private Vector3 _weaponInitialPos;
 
         public override void _Ready()
         {
@@ -28,6 +30,11 @@ namespace C9ClutchOperator.GodotGame
             _aimRay = GetNode<RayCast3D>("Head/Camera3D/AimRay");
             _weaponHolder = GetNode<Node3D>("Head/Camera3D/WeaponHolder");
             _weapon = GetNodeOrNull<Weapon3D>("Head/Camera3D/WeaponHolder/Weapon3D");
+
+            if (_weaponHolder != null)
+            {
+                _weaponInitialPos = _weaponHolder.Position;
+            }
 
             CaptureMouse(true);
         }
@@ -64,14 +71,25 @@ namespace C9ClutchOperator.GodotGame
             float dt = (float)delta;
             Vector3 velocity = Velocity;
 
+            // Safety void reset: if player somehow falls off, respawn on floor
+            if (GlobalPosition.Y < -3.0f)
+            {
+                GlobalPosition = new Vector3(0, 1.5f, 10.0f);
+                velocity = Vector3.Zero;
+            }
+
             // Apply gravity
             if (!IsOnFloor())
             {
                 velocity.Y -= _gravity * dt;
             }
+            else if (velocity.Y < 0)
+            {
+                velocity.Y = -0.5f; // Keep firmly snapped to floor
+            }
 
             // Handle Mouse Look
-            if (_isMouseCaptured && _mouseInput != Vector2.Zero && _head != null && _camera != null)
+            if (_isMouseCaptured && _mouseInput != Vector2.Zero && _camera != null)
             {
                 RotateY(-_mouseInput.X * MouseSensitivity);
                 _camera.RotateX(-_mouseInput.Y * MouseSensitivity);
@@ -84,7 +102,7 @@ namespace C9ClutchOperator.GodotGame
             }
 
             // Handle Jump
-            if (Input.IsActionJustPressed("ui_accept") && IsOnFloor())
+            if (Input.IsKeyPressed(Key.Space) && IsOnFloor())
             {
                 velocity.Y = JumpVelocity;
             }
@@ -104,11 +122,28 @@ namespace C9ClutchOperator.GodotGame
             {
                 velocity.X = direction.X * currentSpeed;
                 velocity.Z = direction.Z * currentSpeed;
+
+                // Weapon head bob
+                if (IsOnFloor())
+                {
+                    _bobTimer += dt * currentSpeed * 1.8f;
+                    if (_weaponHolder != null)
+                    {
+                        float bobX = Mathf.Sin(_bobTimer) * 0.015f;
+                        float bobY = Mathf.Abs(Mathf.Cos(_bobTimer)) * 0.012f;
+                        _weaponHolder.Position = _weaponInitialPos + new Vector3(bobX, -bobY, 0);
+                    }
+                }
             }
             else
             {
-                velocity.X = Mathf.MoveToward(velocity.X, 0, currentSpeed * 10.0f * dt);
-                velocity.Z = Mathf.MoveToward(velocity.Z, 0, currentSpeed * 10.0f * dt);
+                velocity.X = Mathf.MoveToward(velocity.X, 0, currentSpeed * 12.0f * dt);
+                velocity.Z = Mathf.MoveToward(velocity.Z, 0, currentSpeed * 12.0f * dt);
+
+                if (_weaponHolder != null)
+                {
+                    _weaponHolder.Position = _weaponHolder.Position.Lerp(_weaponInitialPos, dt * 8.0f);
+                }
             }
 
             Velocity = velocity;
@@ -134,7 +169,6 @@ namespace C9ClutchOperator.GodotGame
 
             _weapon.Fire();
 
-            // Check what raycast hit
             if (_aimRay.IsColliding())
             {
                 var hitCollider = _aimRay.GetCollider();
@@ -143,7 +177,6 @@ namespace C9ClutchOperator.GodotGame
 
                 if (hitCollider is Node hitNode)
                 {
-                    // Check if hit a target bot
                     var bot = FindParentBot(hitNode);
                     if (bot != null)
                     {
@@ -153,7 +186,6 @@ namespace C9ClutchOperator.GodotGame
                     }
                 }
 
-                // Spawn wall impact spark
                 _weapon.SpawnImpactEffect(hitPoint, hitNormal);
             }
         }
@@ -179,7 +211,7 @@ namespace C9ClutchOperator.GodotGame
             if (_activeCore != null)
             {
                 float dist = GlobalPosition.DistanceTo(_activeCore.GlobalPosition);
-                bool inRange = dist <= 3.8f;
+                bool inRange = dist <= 4.2f;
                 _activeCore.SetPlayerInRange(inRange);
 
                 if (inRange && isHoldingDefuse)
