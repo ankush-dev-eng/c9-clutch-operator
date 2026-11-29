@@ -1,0 +1,884 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using C9ClutchOperator.Core.Engines;
+using C9ClutchOperator.Core.Models;
+
+namespace C9ClutchOperator.Unity
+{
+    public enum GamePhase
+    {
+        Attract,        // Waiting for booth player
+        ReflexFlick,    // 0s - 25s: Drone flicks, streak multipliers
+        TacticalCall,   // 25s - 40s: 3 rapid macro callouts under 3s fuse
+        ClutchDefuse,   // 40s - 60s: Core defusal buzzer-beater + peeker bots
+        Results         // Aim DNA Scorecard + Top 10 Leaderboard
+    }
+
+    public class TacticalCardOption
+    {
+        public string Key { get; }
+        public string Title { get; }
+        public bool IsOptimal { get; }
+        public string Rationale { get; }
+
+        public TacticalCardOption(string key, string title, bool isOptimal, string rationale)
+        {
+            Key = key;
+            Title = title;
+            IsOptimal = isOptimal;
+            Rationale = rationale;
+        }
+    }
+
+    public class TacticalCallScenario
+    {
+        public string Situation { get; }
+        public string RuleTip { get; }
+        public IReadOnlyList<TacticalCardOption> Options { get; }
+
+        public TacticalCallScenario(string situation, string ruleTip, IReadOnlyList<TacticalCardOption> options)
+        {
+            Situation = situation;
+            RuleTip = ruleTip;
+            Options = options;
+        }
+    }
+
+    /// <summary>
+    /// Master director orchestrating the complete 60-second Cloud9 Clutch Protocol booth experience.
+    /// Manages Phase 1 (Reflex Flicks), Phase 2 (Tactical 3-Card Fuse), Phase 3 (Hold Defuse & Peeker Duels),
+    /// Audio Tension (Heartbeat + Siren), Persistent Leaderboard, and the post-run Aim DNA Scorecard.
+    /// </summary>
+    public class ClutchGameDirector : MonoBehaviour
+    {
+        [Header("Phase Timings")]
+        [SerializeField] private float matchDurationSeconds = 60f;
+        [SerializeField] private float reflexPhaseDuration = 25f;
+        [SerializeField] private float tacticalPhaseDuration = 15f; // 25s to 40s
+        [SerializeField] private float inactivityTimeoutSeconds = 14f;
+
+        [Header("Cover & Spawn Points")]
+        [SerializeField] private Transform[] droneSpawnPoints;
+        [SerializeField] private TargetDrone dronePrefab;
+        [SerializeField] private int dronePoolSize = 8;
+
+        [Header("Weapon & Camera References")]
+        [SerializeField] private ClutchRaycastShooter shooter;
+
+        // Core Engines
+        private readonly ClutchScoringEngine _scoringEngine = new();
+        private readonly List<FlickBenchmarkResult> _benchmarks = new();
+        private readonly Queue<TargetDrone> _dronePool = new();
+        private BoothLeaderboardManager _leaderboard;
+
+        // Runtime State
+        private GamePhase _currentPhase = GamePhase.Attract;
+        private float _matchTimer = 60f;
+        private float _lastInputTime;
+        private Coroutine _spawnRoutine;
+
+        // Toast Feedback
+        private string _lastToast = "";
+        private float _lastToastTime = -10f;
+        private bool _lastToastIsHit = false;
+
+        // Phase 2: Tactical Calls
+        private readonly List<TacticalCallScenario> _tacticalScenarios = new();
+        private int _currentTacticalIndex = 0;
+        private float _tacticalFuseTimer = 4.0f;
+        private bool _tacticalAnsweredThisRound = false;
+
+        // Phase 3: Clutch Defuse
+        private float _defuseProgress = 0f;
+        private const float DefuseRequiredTime = 4.2f;
+        private bool _isDefusing = false;
+        private bool _defuseSuccess = false;
+
+        // Audio Tension Synthesizer
+        private AudioSource _audioSource;
+        private AudioClip _heartbeatClip;
+        private AudioClip _sirenBeepClip;
+        private float _lastHeartbeatTime = 0f;
+        private float _lastSirenBeepTime = 0f;
+
+        public static ClutchGameDirector Instance { get; private set; }
+        public GamePhase CurrentPhase => _currentPhase;
+        public float RemainingTime => Mathf.Max(0f, _matchTimer);
+        public int CurrentScore => _scoringEngine.CurrentScore;
+        public double CurrentMultiplier => _scoringEngine.StreakMultiplier;
+        public OperatorRank CurrentRank => _scoringEngine.CurrentRank;
+        public IReadOnlyList<FlickBenchmarkResult> Benchmarks => _benchmarks;
+
+        private void Awake()
+        {
+            Instance = this;
+            string leaderboardPath = Path.Combine(Application.persistentDataPath, "c9_booth_leaderboard.json");
+            _leaderboard = new BoothLeaderboardManager(leaderboardPath);
+
+            _audioSource = GetComponent<AudioSource>();
+            if (_audioSource == null) _audioSource = gameObject.AddComponent<AudioSource>();
+            _audioSource.playOnAwake = false;
+
+            _heartbeatClip = CreateProceduralTone(110, 0.12f, 0.8f);
+            _sirenBeepClip = CreateProceduralTone(950, 0.15f, 0.4f);
+
+            SetupTacticalScenarios();
+            EnsureSpawnPoints();
+            InitializeDronePool();
+        }
+
+        private void Start()
+        {
+            if (shooter == null) shooter = FindAnyObjectByType<ClutchRaycastShooter>();
+            if (shooter != null)
+            {
+                shooter.OnShotFired += HandleShotFired;
+                shooter.OnFlickEvaluated += HandleFlickEvaluated;
+            }
+
+            StartMatch();
+        }
+
+        private void Update()
+        {
+            TrackInputActivity();
+
+            if (_currentPhase == GamePhase.Results)
+            {
+                if (Time.time - _lastInputTime > inactivityTimeoutSeconds)
+                {
+                    StartMatch();
+                }
+                return;
+            }
+
+            _matchTimer -= Time.deltaTime;
+            float elapsed = matchDurationSeconds - _matchTimer;
+
+            // Final 10 seconds siren alert beep
+            if (_matchTimer <= 10.0f && _matchTimer > 0f && Time.time - _lastSirenBeepTime >= 1.0f)
+            {
+                _lastSirenBeepTime = Time.time;
+                _audioSource.PlayOneShot(_sirenBeepClip, 0.45f);
+                FixedClutchCameraController.Instance?.TriggerScreenShake(0.04f);
+            }
+
+            // Phase State Transitions
+            if (_currentPhase == GamePhase.ReflexFlick && elapsed >= reflexPhaseDuration)
+            {
+                TransitionToPhase(GamePhase.TacticalCall);
+            }
+            else if (_currentPhase == GamePhase.TacticalCall)
+            {
+                UpdateTacticalPhase();
+                if (elapsed >= (reflexPhaseDuration + tacticalPhaseDuration))
+                {
+                    TransitionToPhase(GamePhase.ClutchDefuse);
+                }
+            }
+            else if (_currentPhase == GamePhase.ClutchDefuse)
+            {
+                UpdateClutchDefusePhase();
+            }
+
+            if (_matchTimer <= 0f && _currentPhase != GamePhase.Results)
+            {
+                _matchTimer = 0f;
+                TransitionToPhase(GamePhase.Results);
+            }
+        }
+
+        public void StartMatch()
+        {
+            _scoringEngine.ResetSession();
+            _benchmarks.Clear();
+            _matchTimer = matchDurationSeconds;
+            _defuseProgress = 0f;
+            _defuseSuccess = false;
+            _currentTacticalIndex = 0;
+            _lastInputTime = Time.time;
+
+            TransitionToPhase(GamePhase.ReflexFlick);
+            Debug.Log("<color=#00A3E0><b>[MATCH START]</b> 60s Clutch Protocol Live!</color>");
+            SpawnRandomDrone(2.2f);
+        }
+
+        private void TransitionToPhase(GamePhase nextPhase)
+        {
+            _currentPhase = nextPhase;
+
+            if (_spawnRoutine != null)
+            {
+                StopCoroutine(_spawnRoutine);
+                _spawnRoutine = null;
+            }
+
+            switch (_currentPhase)
+            {
+                case GamePhase.ReflexFlick:
+                    _spawnRoutine = StartCoroutine(ReflexSpawnerRoutine());
+                    break;
+
+                case GamePhase.TacticalCall:
+                    RecycleAllDrones();
+                    _currentTacticalIndex = 0;
+                    _tacticalFuseTimer = 4.0f;
+                    _tacticalAnsweredThisRound = false;
+                    break;
+
+                case GamePhase.ClutchDefuse:
+                    _spawnRoutine = StartCoroutine(ClutchPeekerRoutine());
+                    _defuseProgress = 0f;
+                    break;
+
+                case GamePhase.Results:
+                    RecycleAllDrones();
+                    RecordSessionToLeaderboard();
+                    break;
+            }
+        }
+
+        private void RecordSessionToLeaderboard()
+        {
+            try
+            {
+                string tag = "C9_ACE";
+                var summary = _scoringEngine.FinalizeSession(Guid.NewGuid().ToString(), tag, _scoringEngine.History);
+                _leaderboard.RecordSession(summary);
+                Debug.Log($"<color=#00F0FF><b>[LEADERBOARD]</b> Saved run to disk: Score {summary.TotalScore} | Rank {summary.FinalRank}</color>");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning($"[Leaderboard] Storage write notice: {ex.Message}");
+            }
+        }
+
+        #region Phase 1: Reflex
+        private IEnumerator ReflexSpawnerRoutine()
+        {
+            while (_currentPhase == GamePhase.ReflexFlick)
+            {
+                yield return new WaitForSeconds(UnityEngine.Random.Range(0.7f, 1.3f));
+                SpawnRandomDrone(1.8f);
+            }
+        }
+        #endregion
+
+        #region Phase 2: Tactical Calls
+        private void SetupTacticalScenarios()
+        {
+            _tacticalScenarios.Clear();
+            _tacticalScenarios.Add(new TacticalCallScenario(
+                "2 Attackers spotted A-Main. Charge dropped at B.",
+                "Rule: Dropped charge far away = Rotate & Secure Site.",
+                new List<TacticalCardOption>
+                {
+                    new("[1] ROTATE B", "Rotate to Secure B", true, "Secures the dropped charge before attackers recover it."),
+                    new("[2] HOLD CROSSFIRE", "Hold A Crossfire", false, "Leaves B-site wide open for recovery."),
+                    new("[3] PUSH SOLO", "Dry Push A-Main", false, "Suicide entry into multiple rifles.")
+                }
+            ));
+
+            _tacticalScenarios.Add(new TacticalCallScenario(
+                "Hostile sniper pinning catwalk. 12 seconds remain.",
+                "Rule: Sniper angle + low clock = Block vision & Cross.",
+                new List<TacticalCardOption>
+                {
+                    new("[1] SMOKE & CROSS", "Deploy Smoke Screen", true, "Blocks sniper sightline and allows safe site entry."),
+                    new("[2] JUMP PEEK", "Dry Jump Peek", false, "Exposes head to sniper pre-aim."),
+                    new("[3] WAIT CORNER", "Wait in Spawn", false, "Runs the match clock down to zero.")
+                }
+            ));
+
+            _tacticalScenarios.Add(new TacticalCallScenario(
+                "Enemy lurker footstep behind while planting.",
+                "Rule: Close flank audio cue = Snap & Win Duel.",
+                new List<TacticalCardOption>
+                {
+                    new("[1] 180 SNAP DUEL", "Snap 180° & Neutralize", true, "Eliminates immediate flank before resuming plant."),
+                    new("[2] KEEP PLANTING", "Ignore & Force Plant", false, "Shot in the back while locked in plant animation."),
+                    new("[3] RUN AWAY", "Abandon Site", false, "Gives up site control and loses round.")
+                }
+            ));
+        }
+
+        private void UpdateTacticalPhase()
+        {
+            if (_currentTacticalIndex >= _tacticalScenarios.Count) return;
+
+            _tacticalFuseTimer -= Time.deltaTime;
+
+            if (!_tacticalAnsweredThisRound)
+            {
+                if (Keyboard.current != null)
+                {
+                    if (Keyboard.current.digit1Key.wasPressedThisFrame || Keyboard.current.numpad1Key.wasPressedThisFrame)
+                        SelectTacticalOption(0);
+                    else if (Keyboard.current.digit2Key.wasPressedThisFrame || Keyboard.current.numpad2Key.wasPressedThisFrame)
+                        SelectTacticalOption(1);
+                    else if (Keyboard.current.digit3Key.wasPressedThisFrame || Keyboard.current.numpad3Key.wasPressedThisFrame)
+                        SelectTacticalOption(2);
+                }
+            }
+
+            if (_tacticalFuseTimer <= 0f && !_tacticalAnsweredThisRound)
+            {
+                _scoringEngine.RegisterMiss();
+                _lastToast = "⏰ TACTICAL TIMEOUT! 0 PTS";
+                _lastToastTime = Time.time;
+                _lastToastIsHit = false;
+                AdvanceNextTacticalScenario();
+            }
+        }
+
+        private void SelectTacticalOption(int optionIndex)
+        {
+            if (_tacticalAnsweredThisRound || _currentTacticalIndex >= _tacticalScenarios.Count) return;
+            _tacticalAnsweredThisRound = true;
+
+            var scenario = _tacticalScenarios[_currentTacticalIndex];
+            if (optionIndex >= 0 && optionIndex < scenario.Options.Count)
+            {
+                var choice = scenario.Options[optionIndex];
+                if (choice.IsOptimal)
+                {
+                    int delta = (int)(800 * _scoringEngine.StreakMultiplier);
+                    _scoringEngine.RegisterHit(1.0, 220.0);
+                    _lastToast = $"✔ OPTIMAL CALL! (+{delta})";
+                    _lastToastTime = Time.time;
+                    _lastToastIsHit = true;
+                }
+                else
+                {
+                    _scoringEngine.RegisterMiss();
+                    _lastToast = $"✖ SUB-OPTIMAL CALL: {choice.Rationale}";
+                    _lastToastTime = Time.time;
+                    _lastToastIsHit = false;
+                }
+            }
+
+            StartCoroutine(DelayAdvanceScenario());
+        }
+
+        private IEnumerator DelayAdvanceScenario()
+        {
+            yield return new WaitForSeconds(1.2f);
+            AdvanceNextTacticalScenario();
+        }
+
+        private void AdvanceNextTacticalScenario()
+        {
+            _currentTacticalIndex++;
+            _tacticalFuseTimer = 4.0f;
+            _tacticalAnsweredThisRound = false;
+
+            if (_currentTacticalIndex >= _tacticalScenarios.Count)
+            {
+                TransitionToPhase(GamePhase.ClutchDefuse);
+            }
+        }
+        #endregion
+
+        #region Phase 3: Clutch Defusal
+        private void UpdateClutchDefusePhase()
+        {
+            if (_defuseSuccess) return;
+
+            bool holdingDefuse = false;
+            if (Keyboard.current != null && Keyboard.current.spaceKey.isPressed) holdingDefuse = true;
+            if (Mouse.current != null && Mouse.current.rightButton.isPressed) holdingDefuse = true;
+
+            _isDefusing = holdingDefuse;
+
+            if (_isDefusing)
+            {
+                _defuseProgress += Time.deltaTime / DefuseRequiredTime;
+
+                // Heartbeat tension rate accelerates with defusal progress
+                float heartbeatInterval = Mathf.Lerp(0.75f, 0.28f, _defuseProgress);
+                if (Time.time - _lastHeartbeatTime >= heartbeatInterval)
+                {
+                    _lastHeartbeatTime = Time.time;
+                    _audioSource.PlayOneShot(_heartbeatClip, 0.6f + _defuseProgress * 0.4f);
+                    FixedClutchCameraController.Instance?.TriggerScreenShake(0.04f + _defuseProgress * 0.05f);
+                }
+
+                if (_defuseProgress >= 1.0f)
+                {
+                    _defuseProgress = 1.0f;
+                    _defuseSuccess = true;
+                    int victoryBonus = 3500;
+                    _scoringEngine.RegisterHit(1.0, 180.0);
+                    _lastToast = $"🏆 CLUTCH DEFUSE SUCCESS! (+{victoryBonus})";
+                    _lastToastTime = Time.time;
+                    _lastToastIsHit = true;
+
+                    StartCoroutine(VictoryTransitionRoutine());
+                }
+            }
+            else
+            {
+                _defuseProgress = Mathf.Max(0f, _defuseProgress - Time.deltaTime * 0.15f);
+            }
+        }
+
+        private IEnumerator ClutchPeekerRoutine()
+        {
+            while (_currentPhase == GamePhase.ClutchDefuse && !_defuseSuccess)
+            {
+                yield return new WaitForSeconds(UnityEngine.Random.Range(2.0f, 3.2f));
+                SpawnRandomDrone(1.5f);
+            }
+        }
+
+        private IEnumerator VictoryTransitionRoutine()
+        {
+            yield return new WaitForSeconds(1.8f);
+            TransitionToPhase(GamePhase.Results);
+        }
+        #endregion
+
+        #region Spawn & Drone Management
+        private void SpawnRandomDrone(float lifetime)
+        {
+            if (droneSpawnPoints == null || droneSpawnPoints.Length == 0) return;
+            if (_dronePool.Count == 0) return;
+
+            var spawnPoint = droneSpawnPoints[UnityEngine.Random.Range(0, droneSpawnPoints.Length)];
+            var drone = _dronePool.Dequeue();
+            drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime);
+
+            drone.OnEliminated += HandleDroneEliminated;
+            drone.OnExpired += HandleDroneExpired;
+
+            shooter?.NotifyTargetSpawned(spawnPoint.position, 28f);
+        }
+
+        private void HandleDroneEliminated(TargetDrone drone, double reactionMs)
+        {
+            drone.OnEliminated -= HandleDroneEliminated;
+            drone.OnExpired -= HandleDroneExpired;
+            _dronePool.Enqueue(drone);
+
+            double accuracy = reactionMs < 250 ? 1.0 : (reactionMs < 400 ? 0.8 : 0.6);
+            int delta = _scoringEngine.RegisterHit(accuracy, reactionMs);
+
+            _lastToast = reactionMs <= 600
+                ? $"⚡ HIT! {reactionMs:F0}ms (+{delta})"
+                : $"SLUGGISH! {reactionMs:F0}ms (+{delta})";
+
+            _lastToastTime = Time.time;
+            _lastToastIsHit = reactionMs <= 600;
+        }
+
+        private void HandleDroneExpired(TargetDrone drone)
+        {
+            drone.OnEliminated -= HandleDroneEliminated;
+            drone.OnExpired -= HandleDroneExpired;
+            _dronePool.Enqueue(drone);
+
+            _scoringEngine.RegisterMiss();
+            _lastToast = "MISSED! STREAK RESET";
+            _lastToastTime = Time.time;
+            _lastToastIsHit = false;
+        }
+
+        private void HandleShotFired(bool hit, double reactionMs)
+        {
+            _lastInputTime = Time.time;
+            if (!hit)
+            {
+                _scoringEngine.RegisterMiss();
+                _lastToast = "MISS";
+                _lastToastTime = Time.time;
+                _lastToastIsHit = false;
+            }
+        }
+
+        private void HandleFlickEvaluated(FlickBenchmarkResult result)
+        {
+            _benchmarks.Add(result);
+        }
+
+        private void EnsureSpawnPoints()
+        {
+            if (droneSpawnPoints == null || droneSpawnPoints.Length == 0)
+            {
+                droneSpawnPoints = new Transform[4];
+                var spRoot = new GameObject("Runtime_SpawnPoints").transform;
+                spRoot.parent = transform;
+                droneSpawnPoints[0] = CreateSP("SP_Left", new Vector3(-6f, 3.2f, 4.5f), spRoot);
+                droneSpawnPoints[1] = CreateSP("SP_CatwalkL", new Vector3(-3.5f, 5.8f, 15f), spRoot);
+                droneSpawnPoints[2] = CreateSP("SP_CatwalkR", new Vector3(3.5f, 5.8f, 15f), spRoot);
+                droneSpawnPoints[3] = CreateSP("SP_Right", new Vector3(6f, 3.2f, 5.5f), spRoot);
+            }
+        }
+
+        private Transform CreateSP(string name, Vector3 pos, Transform parent)
+        {
+            var go = new GameObject(name);
+            go.transform.parent = parent;
+            go.transform.position = pos;
+            return go.transform;
+        }
+
+        private void InitializeDronePool()
+        {
+            if (dronePrefab == null)
+            {
+                var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                sphere.name = "Auto_TargetDrone";
+                sphere.transform.localScale = new Vector3(1.2f, 1.2f, 1.2f);
+                var ren = sphere.GetComponent<Renderer>();
+                var mat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                mat.color = new Color(1f, 0.2f, 0.35f);
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", new Color(1f, 0.2f, 0.35f) * 3.5f);
+                ren.sharedMaterial = mat;
+                dronePrefab = sphere.AddComponent<TargetDrone>();
+                sphere.SetActive(false);
+            }
+
+            for (int i = 0; i < dronePoolSize; i++)
+            {
+                var drone = Instantiate(dronePrefab, transform);
+                drone.gameObject.SetActive(false);
+                _dronePool.Enqueue(drone);
+            }
+        }
+
+        private void RecycleAllDrones()
+        {
+            foreach (var drone in GetComponentsInChildren<TargetDrone>(true))
+            {
+                drone.gameObject.SetActive(false);
+            }
+        }
+
+        private void TrackInputActivity()
+        {
+            if (Mouse.current != null && (Mouse.current.delta.ReadValue().sqrMagnitude > 0.1f || Mouse.current.leftButton.wasPressedThisFrame))
+            {
+                _lastInputTime = Time.time;
+            }
+            if (Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame)
+            {
+                _lastInputTime = Time.time;
+            }
+        }
+
+        private static AudioClip CreateProceduralTone(int frequency, float duration, float volume)
+        {
+            int sampleRate = 44100;
+            int sampleCount = (int)(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = (float)i / sampleCount;
+                float envelope = Mathf.Sin(progress * Mathf.PI);
+                samples[i] = Mathf.Sin(2f * Mathf.PI * frequency * t) * envelope * volume;
+            }
+
+            AudioClip clip = AudioClip.Create("ToneSfx", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+        #endregion
+
+        #region Clean Modern OnGUI HUD (16:9 Esports Booth Display)
+        private void OnGUI()
+        {
+            // Scale GUI matrix to 1920x1080 virtual resolution so layout is 100% rock-solid and responsive
+            float nativeWidth = 1920f;
+            float nativeHeight = 1080f;
+            Vector3 scale = new Vector3(Screen.width / nativeWidth, Screen.height / nativeHeight, 1f);
+            GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, scale);
+
+            if (_currentPhase == GamePhase.Results)
+            {
+                RenderAimDNAScorecard();
+                return;
+            }
+
+            // Top-Left HUD: Score & Operator Rank Panel
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.88f);
+            GUI.DrawTexture(new Rect(50, 24, 340, 76), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.64f, 0.88f, 0.8f);
+            GUI.DrawTexture(new Rect(50, 24, 340, 2), Texture2D.whiteTexture);
+
+            var leftScoreStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 24,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            GUI.color = new Color(0f, 0.95f, 1f); // Neon Cyan
+            GUI.Label(new Rect(68, 28, 300, 36), $"SCORE: {_scoringEngine.CurrentScore:N0}", leftScoreStyle);
+
+            var leftRankStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 17,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            GUI.color = new Color(1f, 0.75f, 0.1f); // Gold
+            GUI.Label(new Rect(68, 64, 300, 28), $"OPERATOR RANK: {_scoringEngine.CurrentRank}", leftRankStyle);
+
+            // Top-Center HUD: Phase Badge & Stage Countdown Timer
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.88f);
+            GUI.DrawTexture(new Rect(710, 24, 500, 76), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.95f, 1f, 0.8f);
+            GUI.DrawTexture(new Rect(710, 24, 500, 2), Texture2D.whiteTexture);
+
+            string phaseName = _currentPhase == GamePhase.ReflexFlick ? "PHASE 1/3: REFLEX FLICK" :
+                              (_currentPhase == GamePhase.TacticalCall ? "PHASE 2/3: TACTICAL CALL" : "PHASE 3/3: CLUTCH DEFUSE");
+
+            var centerPhaseStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 21,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = Color.white;
+            GUI.Label(new Rect(710, 28, 500, 34), phaseName, centerPhaseStyle);
+
+            var centerTimerStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = _matchTimer <= 10f ? new Color(1f, 0.25f, 0.35f) : new Color(0.7f, 0.88f, 1.0f);
+            GUI.Label(new Rect(710, 62, 500, 28), $"STAGE TIME: {_matchTimer:F1}s", centerTimerStyle);
+
+            // Top-Right HUD: Streak Multiplier Badge Panel
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.88f);
+            GUI.DrawTexture(new Rect(1530, 24, 340, 76), Texture2D.whiteTexture);
+            GUI.color = _scoringEngine.StreakMultiplier >= 2.5 ? new Color(1f, 0.2f, 0.45f) : new Color(0f, 0.95f, 1f);
+            GUI.DrawTexture(new Rect(1530, 24, 340, 2), Texture2D.whiteTexture);
+
+            var rightStreakStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 24,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleRight
+            };
+            GUI.Label(new Rect(1550, 28, 300, 36), $"STREAK: {_scoringEngine.StreakMultiplier:F1}x", rightStreakStyle);
+
+            var rightSubStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 16,
+                alignment = TextAnchor.MiddleRight
+            };
+            GUI.color = new Color(0.7f, 0.85f, 1.0f);
+            GUI.Label(new Rect(1550, 64, 300, 28), $"MAX STREAK: {_scoringEngine.MaxStreak}x", rightSubStyle);
+
+            // Center Tactical Crosshair (960, 540)
+            float cx = 960f;
+            float cy = 540f;
+            GUI.color = new Color(0f, 0.95f, 1f, 0.95f);
+            GUI.DrawTexture(new Rect(cx - 12, cy - 1, 24, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cx - 1, cy - 12, 2, 24), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cx - 2, cy - 2, 4, 4), Texture2D.whiteTexture);
+
+            // Phase 3: Crosshair Defuse Progress & Hold Meter
+            if (_currentPhase == GamePhase.ClutchDefuse)
+            {
+                GUI.color = _isDefusing ? new Color(0.1f, 1f, 0.5f) : new Color(1f, 0.75f, 0.1f);
+                var defuseStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                string defuseText = _isDefusing ? $"DEFUSING QUANTUM CORE: {(_defuseProgress * 100f):F0}%" : "[HOLD SPACE / RMB TO DEFUSE]";
+                GUI.Label(new Rect(cx - 250, cy + 24, 500, 28), defuseText, defuseStyle);
+
+                // Progress Bar Track & Fill
+                GUI.color = new Color(0.08f, 0.12f, 0.18f, 0.85f);
+                GUI.DrawTexture(new Rect(cx - 150, cy + 56, 300, 12), Texture2D.whiteTexture);
+                GUI.color = _isDefusing ? new Color(0f, 0.95f, 1f) : new Color(1f, 0.7f, 0f);
+                GUI.DrawTexture(new Rect(cx - 150, cy + 56, 300 * _defuseProgress, 12), Texture2D.whiteTexture);
+            }
+
+            // Phase 2: Tactical 3-Card Decision Overlay
+            if (_currentPhase == GamePhase.TacticalCall && _currentTacticalIndex < _tacticalScenarios.Count)
+            {
+                RenderTacticalCallOverlay();
+            }
+
+            // Hit / Miss Feedback Toast (Centered at Y = 780)
+            if (!string.IsNullOrEmpty(_lastToast) && Time.time - _lastToastTime < 1.4f)
+            {
+                GUI.color = _lastToastIsHit ? new Color(0.2f, 1f, 0.4f) : new Color(1f, 0.25f, 0.25f);
+                var toastStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 28,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                GUI.Label(new Rect(0, 780, 1920, 40), _lastToast, toastStyle);
+            }
+        }
+
+        private void RenderTacticalCallOverlay()
+        {
+            var scenario = _tacticalScenarios[_currentTacticalIndex];
+            float cardWidth = 360f;
+            float cardHeight = 150f;
+            float totalWidth = cardWidth * 3 + 60f;
+            float startX = (1920f - totalWidth) * 0.5f;
+            float cardY = 580f;
+
+            // Scenario Situation Header
+            GUI.color = Color.white;
+            var titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(0, cardY - 95, 1920, 36), $"TACTICAL IGL CALL #{_currentTacticalIndex + 1}: {scenario.Situation}", titleStyle);
+
+            // Coach Tactical Rule Tip
+            GUI.color = new Color(1f, 0.85f, 0.2f);
+            var tipStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(0, cardY - 58, 1920, 28), scenario.RuleTip, tipStyle);
+
+            // Fuse Bar
+            GUI.color = new Color(0.08f, 0.12f, 0.20f, 0.85f);
+            GUI.DrawTexture(new Rect(startX, cardY - 20, totalWidth, 8), Texture2D.whiteTexture);
+            GUI.color = _tacticalFuseTimer > 1.2f ? new Color(0f, 0.95f, 1f) : new Color(1f, 0.2f, 0.3f);
+            GUI.DrawTexture(new Rect(startX, cardY - 20, totalWidth * Mathf.Clamp01(_tacticalFuseTimer / 4.0f), 8), Texture2D.whiteTexture);
+
+            // 3 Spatially Mapped Cards: [1] Rotate (Left), [2] Hold (Center), [3] Push (Right)
+            for (int i = 0; i < scenario.Options.Count; i++)
+            {
+                var opt = scenario.Options[i];
+                Rect cardRect = new Rect(startX + i * (cardWidth + 30f), cardY, cardWidth, cardHeight);
+
+                // Card background
+                GUI.color = new Color(0.05f, 0.08f, 0.14f, 0.92f);
+                GUI.DrawTexture(cardRect, Texture2D.whiteTexture);
+
+                // Card Cyan Border
+                GUI.color = new Color(0f, 0.95f, 1f, 0.8f);
+                GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, cardRect.width, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cardRect.x, cardRect.y + cardRect.height - 2, cardRect.width, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, 2, cardRect.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(cardRect.x + cardRect.width - 2, cardRect.y, 2, cardRect.height), Texture2D.whiteTexture);
+
+                if (GUI.Button(cardRect, GUIContent.none, GUIStyle.none))
+                {
+                    SelectTacticalOption(i);
+                }
+
+                var btnStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                GUI.color = new Color(0f, 0.95f, 1f);
+                GUI.Label(new Rect(cardRect.x, cardRect.y + 16, cardRect.width, 34), opt.Key, btnStyle);
+
+                var subBtnStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+                GUI.color = Color.white;
+                GUI.Label(new Rect(cardRect.x + 12, cardRect.y + 58, cardRect.width - 24, 60), opt.Title, subBtnStyle);
+            }
+        }
+
+        private void RenderAimDNAScorecard()
+        {
+            // Dimmed Fullscreen Backdrop
+            GUI.color = new Color(0.02f, 0.04f, 0.08f, 0.97f);
+            GUI.DrawTexture(new Rect(0, 0, 1920, 1080), Texture2D.whiteTexture);
+
+            float panelWidth = 1440f;
+            float panelHeight = 820f;
+            float panelX = (1920f - panelWidth) * 0.5f;
+            float panelY = (1080f - panelHeight) * 0.5f;
+
+            // Scorecard Main Frame
+            GUI.color = new Color(0.05f, 0.09f, 0.15f, 0.94f);
+            GUI.DrawTexture(new Rect(panelX, panelY, panelWidth, panelHeight), Texture2D.whiteTexture);
+
+            GUI.color = new Color(0f, 0.95f, 1f, 0.9f); // Cyan Border
+            GUI.DrawTexture(new Rect(panelX, panelY, panelWidth, 3), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(panelX, panelY + panelHeight - 3, panelWidth, 3), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(panelX, panelY, 3, panelHeight), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(panelX + panelWidth - 3, panelY, 3, panelHeight), Texture2D.whiteTexture);
+
+            // Left Column: Aim DNA Card
+            float col1X = panelX + 50;
+            float col1Width = 650;
+
+            GUI.color = new Color(0f, 0.95f, 1f);
+            var hStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, panelY + 30, col1Width, 36), "CLOUD9 AIM DNA PROFILE", hStyle);
+
+            string rankStr = _scoringEngine.CurrentRank.ToString();
+            GUI.color = rankStr.Contains("S") ? new Color(1f, 0.85f, 0f) : new Color(0f, 0.95f, 1f);
+            var rankStyle = new GUIStyle(GUI.skin.label) { fontSize = 72, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, panelY + 70, col1Width, 86), $"RANK {rankStr}", rankStyle);
+
+            double accuracy = _scoringEngine.CalculateAccuracy();
+            int avgTime = _scoringEngine.CalculateAvgTime();
+            double avgThroughput = _benchmarks.Count > 0 ? _benchmarks.Average(b => b.FittsThroughputBps) : 0;
+            double avgLinearity = _benchmarks.Count > 0 ? _benchmarks.Average(b => b.LinearityRatio) : 1.0;
+
+            GUI.color = Color.white;
+            var metricStyle = new GUIStyle(GUI.skin.label) { fontSize = 21, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            float my = panelY + 180;
+
+            GUI.Label(new Rect(col1X, my, col1Width, 34), $"TOTAL SCORE: {_scoringEngine.CurrentScore:N0} PTS", metricStyle);
+            my += 42;
+            GUI.Label(new Rect(col1X, my, col1Width, 34), $"MAX STREAK: {_scoringEngine.MaxStreak}x MULTIPLIER", metricStyle);
+            my += 42;
+            GUI.Label(new Rect(col1X, my, col1Width, 34), $"HIT ACCURACY: {accuracy:F1}%", metricStyle);
+            my += 42;
+            GUI.Label(new Rect(col1X, my, col1Width, 34), $"AVG REACTION TIME: {avgTime} ms", metricStyle);
+            my += 42;
+            GUI.Label(new Rect(col1X, my, col1Width, 34), $"FITTS THROUGHPUT: {avgThroughput:F1} bps", metricStyle);
+            my += 42;
+            GUI.Label(new Rect(col1X, my, col1Width, 34), $"FLICK LINEARITY: {(avgLinearity * 100):F0}%", metricStyle);
+
+            my += 54;
+            string archetype = avgTime < 240 ? "⚡ LIGHTNING COLD CLOSER (TOP 0.1% PRO)" :
+                              (avgTime < 350 ? "🏆 CLOUD9 FIRST ENTRY DUELIST" : "🎯 TACTICAL SITE ANCHOR");
+            GUI.color = new Color(0f, 0.95f, 1f);
+            var archStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, my, col1Width, 36), archetype, archStyle);
+
+            // Right Column: Top 5 Booth Standings
+            float col2X = panelX + 750;
+            float col2Width = 640;
+
+            GUI.color = new Color(1f, 0.85f, 0.2f);
+            var lbHeaderStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col2X, panelY + 30, col2Width, 36), "🏆 BOOTH TOP 5 STANDINGS", lbHeaderStyle);
+
+            var topRankings = _leaderboard != null ? _leaderboard.GetTopRankings(5) : new List<SessionSummary>();
+            float ly = panelY + 90;
+            var rowStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+
+            for (int i = 0; i < topRankings.Count; i++)
+            {
+                var entry = topRankings[i];
+                bool isCurrentRun = entry.TotalScore == _scoringEngine.CurrentScore;
+                GUI.color = isCurrentRun ? new Color(0f, 1f, 0.5f) : (i == 0 ? new Color(1f, 0.85f, 0f) : Color.white);
+                string mark = isCurrentRun ? "★ YOU" : $"#{i + 1}";
+                GUI.Label(new Rect(col2X, ly, col2Width, 36), $"{mark}  {entry.PlayerTag} — {entry.TotalScore:N0} pts ({entry.AverageResponseTimeMs}ms)", rowStyle);
+                ly += 44;
+            }
+
+            // Bottom Call-to-Action Bar
+            GUI.color = new Color(1f, 0.85f, 0.2f);
+            var photoStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(panelX, panelY + panelHeight - 90, panelWidth, 34), "📸 TAKE A PHOTO OF YOUR AIM DNA SCORECARD FOR BOOTH PRIZES!", photoStyle);
+
+            GUI.color = new Color(0.7f, 0.7f, 0.7f);
+            float resetRemaining = Mathf.Max(0f, inactivityTimeoutSeconds - (Time.time - _lastInputTime));
+            var resetStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(panelX, panelY + panelHeight - 48, panelWidth, 30), $"Booth Kiosk Auto-Reset in {resetRemaining:F0}s... (Click or press Space to play again)", resetStyle);
+        }
+        #endregion
+    }
+}

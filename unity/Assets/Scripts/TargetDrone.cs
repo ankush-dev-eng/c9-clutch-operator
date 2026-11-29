@@ -1,0 +1,150 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace C9ClutchOperator.Unity
+{
+    /// <summary>
+    /// Target drone entity for Phase 1 (Reflex Flicks) and Phase 3 (Clutch Peek Duels).
+    /// Game-feel polish: EaseOutBack spawn pop, sinusoidal hover bob, white emissive flash on hit,
+    /// and hit-stop (WaitForSecondsRealtime so it survives any time scale).
+    /// </summary>
+    public class TargetDrone : MonoBehaviour, ITargetable
+    {
+        [Header("Visual Components")]
+        [SerializeField] private MeshRenderer droneMesh;
+        [SerializeField] private ParticleSystem explosionVfx;
+
+        [Header("Motion & Lifetime")]
+        [SerializeField] private Vector3 targetScale = new Vector3(1.2f, 1.2f, 1.2f);
+        [SerializeField] private float defaultLifetime = 2.0f;
+
+        [Header("Hover Bob")]
+        [SerializeField] private float bobAmplitude = 0.18f;
+        [SerializeField] private float bobSpeed = 2.6f;
+
+        private float _remainingLifetime;
+        private bool _isAlive;
+        private float _spawnTime;
+        private Vector3 _spawnPosition;
+        private bool _popping;
+
+        // Emissive flash
+        private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+        private Material _instanceMat;
+        private Color _baseEmission;
+
+        public event Action<TargetDrone, double> OnEliminated;
+        public event Action<TargetDrone> OnExpired;
+
+        // EaseOutBack: peaks ~10% past 1, then settles. Gives a lively overshoot on spawn.
+        private static float EaseOutBack(float k)
+        {
+            const float c1 = 1.70158f, c3 = c1 + 1f;
+            float m = k - 1f;
+            return 1f + c3 * m * m * m + c1 * m * m;
+        }
+
+        private void Awake()
+        {
+            if (droneMesh == null) droneMesh = GetComponentInChildren<MeshRenderer>();
+            if (droneMesh != null)
+            {
+                _instanceMat = droneMesh.material; // instance per drone so we don't share
+                _baseEmission = _instanceMat.GetColor(EmissionColor);
+            }
+        }
+
+        public void Spawn(Vector3 position, Quaternion rotation, float lifetime = 2.0f)
+        {
+            transform.position = position;
+            _spawnPosition = position;
+            transform.rotation = rotation;
+            transform.localScale = Vector3.zero;
+
+            _remainingLifetime = lifetime > 0 ? lifetime : defaultLifetime;
+            _spawnTime = Time.time;
+            _isAlive = true;
+            _popping = true;
+            gameObject.SetActive(true);
+        }
+
+        private void Update()
+        {
+            if (!_isAlive) return;
+
+            // --- Spawn pop (EaseOutBack, 0.22s) ---
+            float popDur = 0.22f;
+            float elapsed = Time.time - _spawnTime;
+            if (_popping)
+            {
+                float t = Mathf.Clamp01(elapsed / popDur);
+                float ease = EaseOutBack(t);
+                transform.localScale = Vector3.LerpUnclamped(Vector3.zero, targetScale, ease);
+                if (t >= 1f) { transform.localScale = targetScale; _popping = false; }
+            }
+
+            // --- Sinusoidal hover bob (summed sines for organic feel) ---
+            if (!_popping)
+            {
+                float bob = bobAmplitude * (0.6f * Mathf.Sin(Time.time * bobSpeed)
+                                          + 0.4f * Mathf.Sin(Time.time * bobSpeed * 1.7f));
+                transform.position = _spawnPosition + Vector3.up * bob;
+            }
+
+            // --- Lifetime countdown ---
+            _remainingLifetime -= Time.deltaTime;
+            if (_remainingLifetime <= 0f)
+            {
+                _isAlive = false;
+                OnExpired?.Invoke(this);
+                gameObject.SetActive(false);
+            }
+        }
+
+        public void OnHit(double reactionTimeMs, Vector3 hitPoint, Vector3 hitNormal)
+        {
+            if (!_isAlive) return;
+            _isAlive = false;
+
+            if (explosionVfx != null)
+            {
+                explosionVfx.transform.position = hitPoint;
+                explosionVfx.Play();
+            }
+
+            // Per game-feel skill: trauma-based shake is handled by camera controller.
+            FixedClutchCameraController.Instance?.TriggerTrauma(0.55f);
+
+            // Flash the drone white for 1 frame before deactivating (barely visible but punchy)
+            if (_instanceMat != null)
+                _instanceMat.SetColor(EmissionColor, Color.white * 8f);
+
+            OnEliminated?.Invoke(this, reactionTimeMs);
+
+            // Hit-stop: 0.055s freeze (WaitForSecondsRealtime so it works even if timeScale changes)
+            StartCoroutine(HitStopRoutine(0.055f));
+        }
+
+        private IEnumerator HitStopRoutine(float duration)
+        {
+            Time.timeScale = 0.04f;
+            yield return new WaitForSecondsRealtime(duration);
+            Time.timeScale = 1f;
+            gameObject.SetActive(false);
+        }
+
+        private void OnDisable()
+        {
+            // Always restore time scale in case the drone is recycled during hit-stop
+            if (Time.timeScale < 0.5f) Time.timeScale = 1f;
+            // Reset emissive
+            if (_instanceMat != null) _instanceMat.SetColor(EmissionColor, _baseEmission);
+        }
+
+        private void OnDestroy()
+        {
+            if (_instanceMat != null) Destroy(_instanceMat);
+        }
+    }
+}

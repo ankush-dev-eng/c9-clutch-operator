@@ -18,6 +18,74 @@ namespace C9ClutchOperator.Core.Engines
         public const int GoodReactionThresholdMs = 400;
         public const int MaxAcceptableMs = 2500;
 
+        private int _currentScore;
+        private double _streakMultiplier = 1.0;
+        private int _currentStreak;
+        private int _maxStreak;
+        private readonly List<ReactionResult> _history = new();
+
+        public int CurrentScore => _currentScore;
+        public double StreakMultiplier => _streakMultiplier;
+        public int CurrentStreak => _currentStreak;
+        public int MaxStreak => _maxStreak;
+        public IReadOnlyList<ReactionResult> History => _history;
+
+        public OperatorRank CurrentRank => DetermineRank(_currentScore, CalculateAccuracy(), CalculateAvgTime()).Rank;
+
+        public void ResetSession()
+        {
+            _currentScore = 0;
+            _streakMultiplier = 1.0;
+            _currentStreak = 0;
+            _maxStreak = 0;
+            _history.Clear();
+        }
+
+        public int RegisterHit(double accuracyScore, double reactionTimeMs)
+        {
+            int points;
+            if (reactionTimeMs <= PerfectReactionThresholdMs)
+            {
+                _currentStreak++;
+                _streakMultiplier = CalculateNextMultiplier(_streakMultiplier, true);
+                points = (int)Math.Round(500 * _streakMultiplier * 1.5 * Math.Clamp(accuracyScore, 0.5, 1.0));
+            }
+            else if (reactionTimeMs <= GoodReactionThresholdMs)
+            {
+                _currentStreak++;
+                _streakMultiplier = CalculateNextMultiplier(_streakMultiplier, true);
+                points = (int)Math.Round(500 * _streakMultiplier * 1.2 * Math.Clamp(accuracyScore, 0.5, 1.0));
+            }
+            else if (reactionTimeMs <= 600.0)
+            {
+                _currentStreak++;
+                _streakMultiplier = CalculateNextMultiplier(_streakMultiplier, true);
+                points = (int)Math.Round(350 * _streakMultiplier * 0.8 * Math.Clamp(accuracyScore, 0.4, 1.0));
+            }
+            else // Sluggish reaction (> 600ms, e.g. 1040ms)
+            {
+                _currentStreak = 0;
+                _streakMultiplier = 1.0;
+                points = (int)Math.Round(100 * Math.Clamp(accuracyScore, 0.2, 0.5));
+            }
+
+            if (_currentStreak > _maxStreak) _maxStreak = _currentStreak;
+            _currentScore += points;
+
+            _history.Add(new ReactionResult("reflex_flick", (int)reactionTimeMs, reactionTimeMs <= 600.0, "flick_hit", points, _streakMultiplier, $"Hit in {reactionTimeMs:F0}ms"));
+            return points;
+        }
+
+        public void RegisterMiss()
+        {
+            _currentStreak = 0;
+            _streakMultiplier = CalculateNextMultiplier(_streakMultiplier, false);
+            _history.Add(new ReactionResult("reflex_flick", 0, false, "flick_miss", 0, 1.0, "Missed target"));
+        }
+
+        public double CalculateAccuracy() => _history.Count > 0 ? (double)_history.Count(h => h.IsSuccess) / _history.Count * 100.0 : 0.0;
+        public int CalculateAvgTime() => _history.Any(h => h.IsSuccess) ? (int)Math.Round(_history.Where(h => h.IsSuccess).Average(h => h.ResponseTimeMs)) : 0;
+
         public ReactionResult EvaluateAction(ClutchScenario scenario, string actionId, int responseTimeMs, double currentMultiplier)
         {
             var chosenAction = scenario.Actions.FirstOrDefault(a => a.Id == actionId);
@@ -139,19 +207,19 @@ namespace C9ClutchOperator.Core.Engines
 
         private static (OperatorRank Rank, string Title) DetermineRank(int score, double accuracy, int avgTimeMs)
         {
-            if (score >= 12000 && accuracy >= 80.0 && avgTimeMs < 350)
+            if (score >= 12000 && accuracy >= 80.0 && avgTimeMs <= 260 && avgTimeMs > 0)
             {
                 return (OperatorRank.SPlus, "Cloud9 Stage IGL & Major MVP");
             }
-            if (score >= 9000)
+            if (score >= 9000 && accuracy >= 70.0 && avgTimeMs <= 340 && avgTimeMs > 0)
             {
                 return (OperatorRank.S, "Cloud9 VCT Main Roster Starter");
             }
-            if (score >= 6000)
+            if (score >= 6000 && accuracy >= 60.0 && avgTimeMs <= 450 && avgTimeMs > 0)
             {
                 return (OperatorRank.A, "Challenger Tier 1 Tactical Operator");
             }
-            if (score >= 3000)
+            if (score >= 3000 && avgTimeMs <= 600 && avgTimeMs > 0)
             {
                 return (OperatorRank.B, "Diamond Tactical Anchor");
             }

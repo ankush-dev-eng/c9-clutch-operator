@@ -68,5 +68,42 @@ namespace C9ClutchOperator.Tests
             Assert.Equal(OperatorRank.SPlus, session.FinalRank);
             Assert.Equal("Cloud9 Stage IGL & Major MVP", session.RankTitle);
         }
+
+        [Fact]
+        public void RegisterHit_WhenSluggish1040ms_AwardsMinimalPointsAndNeverRanksS()
+        {
+            var engine = new ClutchScoringEngine();
+            engine.ResetSession();
+
+            // Simulate 5 sluggish 1040ms hits
+            for (int i = 0; i < 5; i++)
+            {
+                int delta = engine.RegisterHit(accuracyScore: 0.8, reactionTimeMs: 1040.0);
+                Assert.True(delta <= 50, $"Expected sluggish 1040ms hit to award <= 50 pts, got {delta}");
+                Assert.Equal(1.0, engine.StreakMultiplier); // Streak must stay reset at 1.0x
+            }
+
+            // Total score after 5 sluggish hits is small, and Rank must be Rookie (C), NEVER S or A!
+            Assert.True(engine.CurrentScore <= 250);
+            Assert.Equal(OperatorRank.C, engine.CurrentRank);
+        }
+
+        [Fact]
+        public void RegisterHit_WhenLightning180ms_BuildsStreakAndScalesToSRank()
+        {
+            var engine = new ClutchScoringEngine();
+            engine.ResetSession();
+
+            // Simulate consecutive 180ms lightning hits
+            for (int i = 0; i < 8; i++)
+            {
+                int delta = engine.RegisterHit(accuracyScore: 1.0, reactionTimeMs: 180.0);
+                Assert.True(delta >= 750, $"Expected fast 180ms hit to award >= 750 pts, got {delta}");
+            }
+
+            Assert.True(engine.CurrentScore >= 9000);
+            Assert.Equal(3.0, engine.StreakMultiplier); // Climbs to 3.0x max multiplier
+            Assert.True(engine.CurrentRank == OperatorRank.S || engine.CurrentRank == OperatorRank.SPlus);
+        }
     }
 }

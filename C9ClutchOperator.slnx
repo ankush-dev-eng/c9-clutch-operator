@@ -1,8 +1,7 @@
 <Solution>
-  <Folder Name="/godot/">
-    <Project Path="godot/C9ClutchOperator.Godot.csproj">
-      <BuildType Project="Debug" />
-    </Project>
+  <Folder Name="/unity/">
+    <Project Path="unity/Assembly-CSharp.csproj" />
+    <Project Path="unity/Assembly-CSharp-Editor.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/C9ClutchOperator.Core/C9ClutchOperator.Core.csproj" />
