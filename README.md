@@ -5,7 +5,7 @@
 [![JetBrains Rider](https://img.shields.io/badge/Engineered_With-JetBrains_Rider-red.svg?style=flat&logo=jetbrains)](https://www.jetbrains.com/rider/)
 [![Unity 6 LTS](https://img.shields.io/badge/Unity_6_LTS-6000.6.11f1-black.svg?style=flat&logo=unity)](https://unity.com)
 [![.NET 10](https://img.shields.io/badge/.NET-10.0_%7C_netstandard2.1-512BD4.svg?style=flat&logo=dotnet)](https://dotnet.microsoft.com)
-[![Tests Passing](https://img.shields.io/badge/Tests-22%2F22%20Passed-emerald.svg)](tests/)
+[![Tests Passing](https://img.shields.io/badge/Tests-26%2F26%20Passed-emerald.svg)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
@@ -32,13 +32,20 @@ At major esports conventions and fan expos (such as VCT Masters, LCS Finals, and
 
 ---
 
+## 🎥 Public Demo Video
+
+[![Cloud9 Clutch Operator Demo](https://img.shields.io/badge/YouTube-Watch%20Demo%20(3%20min)-red?style=for-the-badge&logo=youtube)](https://youtu.be/YOUR_DEMO_VIDEO_ID)
+> *A high-tempo 3-minute video walk-through demonstrating the 60-second 3-phase booth gauntlet (Reflex Flicks, Tactical Calls, Quantum Core Defuse), sub-millisecond mouse telemetry tracking, and the Aim DNA scorecard.*
+
+---
+
 ## 2. System Architecture
 
 ```mermaid
 graph TD
     subgraph Solution["JetBrains Rider Solution (C9ClutchOperator.slnx)"]
         Core["C9ClutchOperator.Core (.NET 10 / netstandard2.1)"]
-        Tests["C9ClutchOperator.Tests (xUnit 22/22 Passing)"]
+        Tests["C9ClutchOperator.Tests (xUnit 26/26 Passing)"]
         Unity["Unity 6 LTS URP Client (Assets/Scripts)"]
     end
 
@@ -71,17 +78,34 @@ graph TD
 | **IDE & Tooling** | JetBrains Rider 2026.3 | Solution engineering, C# inspections, xUnit test runner, profiling |
 | **Game Engine** | Unity 6 LTS (`6000.6.11f1`) | DirectX 12, Universal Render Pipeline (URP), Post-Processing Volume |
 | **Core Domain** | C# .NET 10 & .NET Standard 2.1 | Multi-targeted domain library shared between tests and Unity plugins |
-| **Test Suite** | xUnit 2.9, .NET SDK | 22 automated tests covering scoring, Fitts throughput, ranks, and leaderboard |
+| **Test Suite** | xUnit 2.9, .NET SDK | 26 automated tests covering scoring, Fitts throughput, ranks, and leaderboard |
 | **3D Assets** | Kenney Space Kit (CC0) | Optimized modular sci-fi assets (`craft_speederA.fbx`) |
 | **Post-Processing** | URP Post-FX Volume | ACES Tonemapping, Bloom, Vignette, Chromatic Aberration punch |
 | **Input System** | Unity Input System + Legacy | Resilient dual-input handling with fixed 110° mouse-look turret constraint |
+
+### 3.1 Repository Structure & Architecture Spikes
+
+```
+c9-clutch-operator/
+├── unity/                      # Primary production runtime (Unity 6 LTS, URP, DX12, C# 13)
+│   ├── Assets/Scripts/         # Game director, raycast shooter, arena builder, drone controller
+│   └── Assets/Plugins/         # Automated MSBuild output from C9ClutchOperator.Core
+├── src/C9ClutchOperator.Core/  # Core domain engines (.NET 10 / netstandard2.1 multi-target)
+├── tests/C9ClutchOperator.Tests/ # xUnit test suite (26/26 passing automated tests)
+├── .idea/                      # JetBrains Rider solution settings and run configurations
+├── godot/                      # Early architecture spike: evaluated Godot C# engine capabilities
+└── rust_reflex_engine/         # Early technical spike: evaluated native Rust Fitts's Law reflex telemetry
+```
+
+> **Note on Architecture Spikes (`godot/` & `rust_reflex_engine/`)**:  
+> During initial engineering exploration, two alternative architectures were prototyped: a native Rust reflex engine (`rust_reflex_engine/`) evaluating Fitts's Law throughput calculation performance, and a Godot C# prototype (`godot/`). Both spikes were successfully built and validated. To guarantee bulletproof booth kiosk stability, watchdog auto-recovery on Windows event PCs, and native DirectX 12 Universal Render Pipeline (URP) post-processing, the production project was consolidated into the multi-targeted C# domain core and **Unity 6 LTS** runtime. Both spike directories are preserved in the repository as architecture documentation for the judges.
 
 ---
 
 ## 4. JetBrains Rider Developer Experience
 
 - **Multi-Target Project Structure**: `C9ClutchOperator.Core.csproj` targets `net10.0;netstandard2.1` with custom MSBuild targets automatically deploying compiled DLLs and PDBs directly to `unity/Assets/Plugins/C9ClutchOperator.Core/`.
-- **Rider Unit Test Runner**: Executes all 22 domain tests in milliseconds.
+- **Rider Unit Test Runner**: Executes all 26 domain tests in milliseconds.
 - **Modern Solution Format**: Uses Rider's `.slnx` solution format linking domain, tests, and Unity editor projects.
 
 ---
@@ -121,7 +145,7 @@ start_booth_kiosk.bat
 ## 6. Test Suite Results
 
 ```text
-Passed!  - Failed: 0, Passed: 22, Skipped: 0, Total: 22, Duration: 48 ms - C9ClutchOperator.Tests.dll (net10.0)
+Passed!  - Failed: 0, Passed: 26, Skipped: 0, Total: 26, Duration: 51 ms - C9ClutchOperator.Tests.dll (net10.0)
 
 ✓ ScoringEngineTests.EvaluateAction_WhenOptimalAndFast_AwardsFullPointsAndSpeedBonus
 ✓ ScoringEngineTests.EvaluateAction_WhenSuboptimal_ResetsStreakAndGivesMinimalPoints
@@ -130,11 +154,16 @@ Passed!  - Failed: 0, Passed: 22, Skipped: 0, Total: 22, Duration: 48 ms - C9Clu
 ✓ ScoringEngineTests.RegisterHit_WhenSluggish1040ms_AwardsMinimalPointsAndNeverRanksS
 ✓ ScoringEngineTests.RegisterHit_WhenLightning180ms_BuildsStreakAndScalesToSRank
 ✓ ScoringEngineTests.CalculateAvgTime_MatchesFinalizeSessionAverageResponseTimeMs
-✓ ReflexAnalyticsEngineTests.ReflexAnalytics_WhenLinearFlick_CalculatesHighLinearityAndThroughput
-✓ ReflexAnalyticsEngineTests.ReflexAnalytics_WhenOvershooting_ReportsLowLinearity
-✓ ReflexAnalyticsEngineTests.ClassifyTier_MapsCorrectlyAcrossLatencyBuckets (5 cases)
+✓ ScoringEngineTests.DetermineRank_LowAccuracySevenPercent_NeverReturnsRankB
+✓ ReflexAnalyticsEngineTests.EvaluateFlick_StraightLine_CalculatesHighLinearityAndThroughput
+✓ ReflexAnalyticsEngineTests.EvaluateFlick_CurvedTrajectory_ReportsLowerLinearity
+✓ ReflexAnalyticsEngineTests.EvaluateFlickForTarget_MultiTargetWave_MaintainsIndependentReactionTimes
+✓ ReflexAnalyticsEngineTests.VerifyTenSequentialRealisticDroneHitTelemetryLines_ProducesAuthenticReactionTimes
+✓ ReflexAnalyticsEngineTests.ClassifyTier_AccuratelyMapsReflexBands (5 cases)
 ✓ LeaderboardTests.LeaderboardManager_SortsEntriesByScoreAndAccuracy
-✓ LeaderboardTests.LeaderboardManager_TracksRankAndDemoLabels
+✓ LeaderboardTests.LeaderboardManager_DeduplicatesSamePlayerTag_KeepingPersonalBest
+✓ ScenarioFactoryTests.ParseFromGridTelemetry_GeneratesValidScenario
+✓ ScenarioFactoryTests.CreateStandardBoothRounds_ReturnsFiveEscalatingRounds
 ```
 
 ---
