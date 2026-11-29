@@ -1,37 +1,34 @@
-# Cloud9 Clutch Operator — 60s Tactical Call Booth Game
+# Cloud9 Clutch Operator — 60s Tactical Clutch Reaction Booth Game
 > **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026 Submission**  
-> *Category 3: Event Mini Game | Built with JetBrains Rider, .NET 10, Godot C#, and WebGL*
+> *Category 3: Event Mini Game | Engineered with JetBrains Rider 2026, .NET 10, Unity 6 LTS (URP DX12)*
 
 [![JetBrains Rider](https://img.shields.io/badge/Engineered_With-JetBrains_Rider-red.svg?style=flat&logo=jetbrains)](https://www.jetbrains.com/rider/)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg?style=flat&logo=dotnet)](https://dotnet.microsoft.com)
-[![React 18](https://img.shields.io/badge/React-18.3.1-61DAFB.svg?style=flat&logo=react&logoColor=black)](https://react.dev)
-[![Vite 6](https://img.shields.io/badge/Vite-6.4.6-646CFF.svg?style=flat&logo=vite)](https://vitejs.dev)
-[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4.17-38B2AC.svg?style=flat&logo=tailwind-css)](https://tailwindcss.com)
-[![Tests Passing](https://img.shields.io/badge/Tests-12%2F12%20Passed-emerald.svg)](tests/)
+[![Unity 6 LTS](https://img.shields.io/badge/Unity_6_LTS-6000.6.11f1-black.svg?style=flat&logo=unity)](https://unity.com)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0_%7C_netstandard2.1-512BD4.svg?style=flat&logo=dotnet)](https://dotnet.microsoft.com)
+[![Tests Passing](https://img.shields.io/badge/Tests-22%2F22%20Passed-emerald.svg)](tests/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
 
 ## 1. Executive Summary & Booth Game Concept
 
-At esports events and fan expos (such as VCT Masters, LCS Finals, and PAX), convention attendees have mere minutes between stage games to visit team booths. Traditional long-form games create long queues and spectator disinterest.
+At major esports conventions and fan expos (such as VCT Masters, LCS Finals, and PAX), attendees have mere minutes between arena matches to visit partner booths. Traditional long-form games create queue bottlenecks and lose spectator engagement.
 
-**Cloud9 Clutch Operator** solves this by delivering an adrenaline-packed **60-second clutch gauntlet** designed specifically for a Cloud9 booth:
-1. **60-Second Stage Countdown**: Fast-paced, high-pressure tournament loop where every second counts.
-2. **Escalating 5-Round Clutch Gauntlet**:
-   - **Round 1 (Tactical IGL Read)**: Mini-map radar audio ping analysis (A-Main vs Mid-Arch pincer call).
-   - **Round 2 (Aim Reflex Flick)**: Micro-target flick reaction on a 144Hz canvas viewport measuring response time in milliseconds.
-   - **Round 3 (Utility Trajectory)**: Post-plant corridor suppression lineup.
-   - **Round 4 (1v2 Match Point Clutch)**: Split-second target prioritization to isolate a site defuser.
-   - **Round 5 (Quantum Core Buzzer Defusal)**: Heart-pounding 5.0-second hold defusal under a 6.8s critical detonation clock.
-3. **Spectator & Kiosk Ready**:
-   - 1-click **Booth Kiosk Mode** scaling typography and telemetry for 10-foot spectator monitors.
-   - Persistent **Top 10 Booth High Score Leaderboard** with player tags and staff reset controls.
-   - Post-game official **Cloud9 Rank Certificate** (`S+ Stage MVP`, `S Pro Starter`, `A Contender`, `B Diamond`, `C Rookie`).
-4. **100% Riot Developer Policy Compliant**:
-   - Original tactical operators (*Zephyr*, *Vanguard*, *Shadowstep*, *Aegis*, *Volt*).
-   - Original maps (*Apex Citadel*, *Neon Rift*, *Skyline Spire*, *Abyssal Basin*).
-   - Procedural Web Audio API sound synthesis (zero ripped audio assets).
+**Cloud9 Clutch Operator** solves this by delivering an authentic, high-stakes **60-second clutch booth gauntlet** engineered for maximum spectator hype and high booth throughput:
+
+1. **60-Second 3-Phase Match Loop**:
+   - **Phase 1: Reflex Flicks (0s – 25s)**: Fast-twitch target acquisition measuring sub-millisecond reaction times, mouse trajectory linearity, and Fitts's Law throughput against flying threat drones with dynamic streak multipliers (up to 3.0x).
+   - **Phase 2: Tactical IGL Calls (25s – 40s)**: Rapid macro decision-making under a 4.0-second shrinking fuse bar. 3 spatially mapped calls (Rotate / Hold / Push) testing high-pressure tactical composure.
+   - **Phase 3: Clutch Core Defusal (40s – 60s)**: High-tension hold-to-defuse buzzer-beater (`Space` / `RMB`) with accelerating heartbeat audio, 10s warning siren, and hostile peeker duels.
+2. **Aim DNA Scorecard & Booth Leaderboard**:
+   - Instant post-match **Aim DNA Profile** with verified rank classification (`S+ Stage MVP`, `S Pro Starter`, `A Contender`, `B Diamond Anchor`, `C Recruit`).
+   - **Best-Flick Telemetry Visualizer**: Plots the player's actual mouse trajectory coordinates against the ideal vector, displaying sub-millisecond latency, linearity percentage, and bits-per-second throughput.
+   - **5-Axis Competency Radar**: Evaluates Speed, Precision, Consistency, Composure, and Tactical Macro.
+   - **Atomic Persistent Top 5 Booth Leaderboard** with 14-second idle kiosk auto-reset.
+3. **100% Policy Compliant & Permissive Assets**:
+   - Zero copyrighted or Riot-trademarked assets (original lore: *Quantum Core, Apex Citadel, Zephyr, Vanguard*).
+   - CC0 1.0 Universal 3D assets (Kenney Space Kit `craft_speederA`).
+   - Procedural audio synthesis (laser discharge, high-pitch hit pings, bass thuds, accelerating defuse heartbeats).
 
 ---
 
@@ -39,30 +36,30 @@ At esports events and fan expos (such as VCT Masters, LCS Finals, and PAX), conv
 
 ```mermaid
 graph TD
-    subgraph Solution["JetBrains Rider Solution (.sln)"]
-        Core["C9ClutchOperator.Core (.NET 10 / net8.0)"]
-        Tests["C9ClutchOperator.Tests (xUnit Test Suite)"]
-        Godot["C9ClutchOperator.Godot (Godot 4.x C#)"]
+    subgraph Solution["JetBrains Rider Solution (C9ClutchOperator.slnx)"]
+        Core["C9ClutchOperator.Core (.NET 10 / netstandard2.1)"]
+        Tests["C9ClutchOperator.Tests (xUnit 22/22 Passing)"]
+        Unity["Unity 6 LTS URP Client (Assets/Scripts)"]
     end
 
-    subgraph WebClient["WebGL 60s Booth Client (src/C9ClutchOperator.Web)"]
-        HUD["HUDHeader (60s Timer, Multiplier, Hype Bar)"]
-        Radar["TacticalRadarCanvas (144Hz WebGL/2D Sweep & Flick Target)"]
-        Controls["ActionControlPad (Keys 1-4 Tactical Callouts)"]
-        Defusal["ClutchDefusalModal (Hold-to-Defuse Pulse)"]
-        Report["PostGameReport (Certificate & Rank Badge)"]
-        Audio["SoundSystem (Procedural Web Audio API)"]
+    subgraph CoreEngines["Core Domain Engines"]
+        Scoring["ClutchScoringEngine (Streak Multipliers & Ranks)"]
+        Reflex["ReflexAnalyticsEngine (Fitts's Law & Linearity)"]
+        Leaderboard["BoothLeaderboardManager (Atomic JSON Storage)"]
+    end
+
+    subgraph UnityRuntime["Unity 6 LTS Runtime (Assets/Scripts)"]
+        Director["ClutchGameDirector (60s State Machine & Kiosk Loop)"]
+        Shooter["ClutchRaycastShooter (Raycast, Tracers, Post-FX Spikes)"]
+        Camera["FixedClutchCameraController (Trauma-based Shake & 110° Arc)"]
+        Drone["TargetDrone (EaseOutBack Pop, Hover Bob, Hit-Stop)"]
+        Pulse["BackdropPulse (Streak Multiplier Emissive Pulse)"]
     end
 
     Core --> Tests
-    Core --> Godot
-    Core -. "Domain Model Parity" .-> WebClient
-    WebClient --> HUD
-    WebClient --> Radar
-    WebClient --> Controls
-    WebClient --> Defusal
-    WebClient --> Report
-    WebClient --> Audio
+    Core -. "Automated MSBuild DLL Sync" .-> Unity
+    Core --> CoreEngines
+    Unity --> UnityRuntime
 ```
 
 ---
@@ -71,71 +68,62 @@ graph TD
 
 | Layer | Technologies | Role |
 | :--- | :--- | :--- |
-| **IDE & Tooling** | JetBrains Rider 2026 | Solution authoring, C# profiling, test runners, inspection profiles |
-| **Domain Logic** | C# .NET 10, Class Library | Scoring engine, streak multipliers, GRID telemetry parser |
-| **Test Suite** | xUnit 2.9, .NET VSTest | 12 automated unit tests verifying scoring, streaks, and ranks |
-| **Desktop Engine**| Godot 4.3 C# (.NET) | Cross-platform desktop/booth build using native C# scripts |
-| **WebGL Client** | React 18, Vite 6, TailwindCSS 3.4 | 144Hz zero-install web application for booth kiosks and laptops |
-| **Audio Engine** | HTML5 Web Audio API | Zero-dependency procedural synthesis (clicks, cracks, sirens, crowd) |
-| **Icons & FX** | Lucide React, Canvas-Confetti | Tournament UI icons and victory stage celebrations |
+| **IDE & Tooling** | JetBrains Rider 2026.3 | Solution engineering, C# inspections, xUnit test runner, profiling |
+| **Game Engine** | Unity 6 LTS (`6000.6.11f1`) | DirectX 12, Universal Render Pipeline (URP), Post-Processing Volume |
+| **Core Domain** | C# .NET 10 & .NET Standard 2.1 | Multi-targeted domain library shared between tests and Unity plugins |
+| **Test Suite** | xUnit 2.9, .NET SDK | 22 automated tests covering scoring, Fitts throughput, ranks, and leaderboard |
+| **3D Assets** | Kenney Space Kit (CC0) | Optimized modular sci-fi assets (`craft_speederA.fbx`) |
+| **Post-Processing** | URP Post-FX Volume | ACES Tonemapping, Bloom, Vignette, Chromatic Aberration punch |
+| **Input System** | Unity Input System + Legacy | Resilient dual-input handling with fixed 110° mouse-look turret constraint |
 
 ---
 
 ## 4. JetBrains Rider Developer Experience
 
-This project was developed with **JetBrains Rider**:
-- **Solution Architecture (`C9ClutchOperator.sln`)**: Multi-project solution binding `Core`, `Tests`, and `Godot` C# projects.
-- **Rider Unit Test Runner**: Integrated test explorer executing 12 xUnit tests in under 3 seconds.
-- **Run Configurations (`.idea/runConfigurations/`)**:
-  - `Run All C# Tests`: 1-click test execution inside Rider.
-  - `Launch WebGL Booth Game`: 1-click npm/Vite web game dev server launcher.
-- **EditorConfig (`.editorconfig`)**: Enforced team C# coding standards, nullability, and formatting.
+- **Multi-Target Project Structure**: `C9ClutchOperator.Core.csproj` targets `net10.0;netstandard2.1` with custom MSBuild targets automatically deploying compiled DLLs and PDBs directly to `unity/Assets/Plugins/C9ClutchOperator.Core/`.
+- **Rider Unit Test Runner**: Executes all 22 domain tests in milliseconds.
+- **Modern Solution Format**: Uses Rider's `.slnx` solution format linking domain, tests, and Unity editor projects.
 
 ---
 
 ## 5. Quickstart Guide
 
-### Option A: Launch the WebGL Booth Game (Instant Play)
-
+### Running Automated Tests
 ```bash
-cd src/C9ClutchOperator.Web
-npm install
-npm run dev
-```
-Open your browser to: `http://localhost:5174`.
-
-### Option B: Build & Test via JetBrains Rider / .NET CLI
-
-```bash
-# Run all automated tests
-dotnet test tests/C9ClutchOperator.Tests/C9ClutchOperator.Tests.csproj
-
-# Build entire solution
-dotnet build C9ClutchOperator.sln
+dotnet test tests/C9ClutchOperator.Tests/C9ClutchOperator.Tests.csproj --nologo
 ```
 
-### Option C: Production Web Build
-
+### Building the Solution
 ```bash
-cd src/C9ClutchOperator.Web
-npm run build
+dotnet build C9ClutchOperator.slnx --nologo
 ```
-Generates production-optimized standalone assets in `src/C9ClutchOperator.Web/dist/`.
+
+### Running in Unity
+1. Open **Unity Hub** and add the `unity/` folder.
+2. Select **Unity 6 LTS (`6000.6.11f1`)**.
+3. Open `Assets/Scenes/SampleScene.unity`.
+4. (Optional) Run **`Cloud9 > ⚡ Build Complete Booth Arena`** in the menu bar to reconstruct the arena.
+5. Set the Game View resolution to **16:9 (1920x1080)** and hit **Play**.
 
 ---
 
 ## 6. Test Suite Results
 
 ```text
-Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12, Duration: 263 ms - C9ClutchOperator.Tests.dll (net10.0)
+Passed!  - Failed: 0, Passed: 22, Skipped: 0, Total: 22, Duration: 48 ms - C9ClutchOperator.Tests.dll (net10.0)
 
 ✓ ScoringEngineTests.EvaluateAction_WhenOptimalAndFast_AwardsFullPointsAndSpeedBonus
 ✓ ScoringEngineTests.EvaluateAction_WhenSuboptimal_ResetsStreakAndGivesMinimalPoints
-✓ ScoringEngineTests.CalculateNextMultiplier_BehavesAccordingToStreak (7 cases)
+✓ ScoringEngineTests.CalculateNextMultiplier_BehavesAccordingToStreak (6 cases)
 ✓ ScoringEngineTests.FinalizeSession_CalculatesCorrectAccuracyAndSPlusRank
-✓ ScenarioFactoryTests.CreateStandardBoothRounds_ReturnsFiveEscalatingRounds
-✓ ScenarioFactoryTests.ParseFromGridTelemetry_GeneratesValidScenario
+✓ ScoringEngineTests.RegisterHit_WhenSluggish1040ms_AwardsMinimalPointsAndNeverRanksS
+✓ ScoringEngineTests.RegisterHit_WhenLightning180ms_BuildsStreakAndScalesToSRank
+✓ ScoringEngineTests.CalculateAvgTime_MatchesFinalizeSessionAverageResponseTimeMs
+✓ ReflexAnalyticsEngineTests.ReflexAnalytics_WhenLinearFlick_CalculatesHighLinearityAndThroughput
+✓ ReflexAnalyticsEngineTests.ReflexAnalytics_WhenOvershooting_ReportsLowLinearity
+✓ ReflexAnalyticsEngineTests.ClassifyTier_MapsCorrectlyAcrossLatencyBuckets (5 cases)
 ✓ LeaderboardTests.LeaderboardManager_SortsEntriesByScoreAndAccuracy
+✓ LeaderboardTests.LeaderboardManager_TracksRankAndDemoLabels
 ```
 
 ---
@@ -144,4 +132,4 @@ Passed!  - Failed:     0, Passed:    12, Skipped:     0, Total:    12, Duration:
 
 - Developed for the **Cloud9 x JetBrains: Sky's The Limit Hackathon 2026** (Category 3).
 - Licensed under the [MIT License](LICENSE).
-- All names, artwork, soundscapes, and gameplay mechanics are 100% original and compliant with [Riot Games' applicable developer policies](https://developer.riotgames.com/policies/general).
+- All characters, lore, and visual styling are 100% original. 3D models from Kenney (CC0 1.0 Universal).
