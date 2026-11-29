@@ -46,6 +46,7 @@ namespace C9ClutchOperator.Unity
         public string TargetId => gameObject.name;
         public Vector3 InitialScreenPos { get; private set; }
 
+        public bool IsAlive => _isAlive;
         public bool IsPeeker => _isPeeker && _isAlive;
         public float PeekerLockOnProgress => _isPeeker ? Mathf.Clamp01((Time.time - _spawnTime) / peekerLockOnDuration) : 0f;
 

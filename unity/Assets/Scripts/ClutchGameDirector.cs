@@ -342,6 +342,7 @@ namespace C9ClutchOperator.Unity
 
                 case GamePhase.TacticalCall:
                     RecycleAllDrones();
+                    _lastToast = ""; // Clear lingering reflex toast so it never collides with briefing
                     _currentTacticalIndex = 0;
                     _tacticalFuseTimer = 4.0f;
                     _tacticalAnsweredThisRound = false;
@@ -400,81 +401,131 @@ namespace C9ClutchOperator.Unity
         }
 
         #region Phase 1: Reflex
-        private IEnumerator ReflexSpawnerRoutine()
-        {
-            EnsureSpawnPoints();
+        private Vector3 _lastSpawnDirection = Vector3.zero;
 
-            while (_currentPhase == GamePhase.ReflexFlick)
+        private Vector3 CalculateOffCenterSpawnPosition(Camera cam, float minAngleDeg, float maxAngleDeg, out float calculatedAngle, out string dirName, out float prevDiff)
+        {
+            if (cam == null) cam = Camera.main;
+            Vector3 camPos = cam != null ? cam.transform.position : new Vector3(0f, 1.6f, -7f);
+            Vector3 camFwd = cam != null ? cam.transform.forward : Vector3.forward;
+
+            Vector3 chosenPos = Vector3.zero;
+            calculatedAngle = 0f;
+            dirName = "Unknown";
+            prevDiff = 0f;
+
+            for (int attempt = 0; attempt < 30; attempt++)
             {
-                // Stage 1 (Hits 0 - 4): Warmup & Calibration -> Spawn strictly within focal cone (12-16 degrees), 3.8s lifetime
-                if (_phase1HitsCount < 5)
+                float z = UnityEngine.Random.Range(12.5f, 15.5f);
+                float distZ = z - camPos.z; // ~19.5m - 22.5m
+
+                // Pick a target angle strictly in [minAngleDeg, maxAngleDeg]
+                float targetAngleDeg = UnityEngine.Random.Range(minAngleDeg, maxAngleDeg);
+                float targetAngleRad = targetAngleDeg * Mathf.Deg2Rad;
+                float radialDist = distZ * Mathf.Tan(targetAngleRad);
+
+                // Angle around the circle (random direction: left, right, up, down)
+                float phi = UnityEngine.Random.Range(0f, 360f) * Mathf.Deg2Rad;
+                float x = camPos.x + radialDist * Mathf.Cos(phi);
+                float y = camPos.y + radialDist * Mathf.Sin(phi);
+
+                // Enforce strict constraints:
+                // Never X == 0 (must be at least 3.2m left or right)
+                if (Mathf.Abs(x) < 3.2f)
                 {
-                    var centerSPs = new[]
-                    {
-                        GetSpawnPointByName("SP_Center_Low") ?? droneSpawnPoints[0],
-                        GetSpawnPointByName("SP_Center_Left") ?? droneSpawnPoints[1 % droneSpawnPoints.Length],
-                        GetSpawnPointByName("SP_Center_Right") ?? droneSpawnPoints[2 % droneSpawnPoints.Length],
-                        GetSpawnPointByName("SP_Center_High") ?? droneSpawnPoints[3 % droneSpawnPoints.Length]
-                    };
-                    var sp = centerSPs[UnityEngine.Random.Range(0, centerSPs.Length)];
-                    SpawnSpecificDrone(sp, 3.8f);
-                    yield return new WaitForSeconds(1.8f);
+                    x = (x >= 0 ? 1f : -1f) * UnityEngine.Random.Range(3.5f, 5.2f);
                 }
-                // Stage 2 (Hits 5 - 9): Intermediate Pacing -> Center + Catwalk lanes, 2.8s lifetime
-                else if (_phase1HitsCount < 10)
+                // Never Y == camera height (1.6m). Keep Y between 2.5m and 5.2m so it's elevated and off-axis
+                if (y < 2.5f) y = UnityEngine.Random.Range(2.6f, 4.2f);
+                if (y > 5.4f) y = UnityEngine.Random.Range(4.2f, 5.2f);
+
+                chosenPos = new Vector3(x, y, z);
+                Vector3 toSpawn = chosenPos - camPos;
+                calculatedAngle = Vector3.Angle(camFwd, toSpawn);
+
+                if (calculatedAngle >= minAngleDeg - 0.5f && calculatedAngle <= maxAngleDeg + 1.0f)
                 {
-                    int pat = UnityEngine.Random.Range(0, 3);
-                    if (pat == 0)
+                    if (_lastSpawnDirection != Vector3.zero)
                     {
-                        var sp = GetSpawnPointByName("SP_Center_Right") ?? droneSpawnPoints[2 % droneSpawnPoints.Length];
-                        SpawnSpecificDrone(sp, 2.8f);
-                    }
-                    else if (pat == 1)
-                    {
-                        var catL = GetSpawnPointByName("SP_MidCatwalk_Left") ?? droneSpawnPoints[4 % droneSpawnPoints.Length];
-                        SpawnSpecificDrone(catL, 2.8f);
+                        prevDiff = Vector3.Angle(_lastSpawnDirection, toSpawn);
+                        if (prevDiff < 8.0f) continue; // At least 8 degrees from previous spawn
                     }
                     else
                     {
-                        var catR = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[5 % droneSpawnPoints.Length];
-                        SpawnSpecificDrone(catR, 2.8f);
+                        prevDiff = calculatedAngle;
                     }
-                    yield return new WaitForSeconds(1.5f);
+
+                    _lastSpawnDirection = toSpawn;
+                    string hDir = x > 0 ? "Right" : "Left";
+                    string vDir = y > 3.6f ? "High" : "Low";
+                    dirName = $"{hDir}-{vDir}";
+                    return chosenPos;
                 }
-                // Stage 3 (Hits 10+): Flow State & Multiplier Scaling -> Full arena including flank sweeps
+            }
+
+            // Guaranteed deterministic fallback within band (e.g. 13 degrees)
+            float fallbackSign = (_lastSpawnDirection.x > 0) ? -1f : 1f;
+            float fbX = fallbackSign * (minAngleDeg < 18f ? 4.2f : 7.2f);
+            float fbY = 3.6f;
+            float fbZ = 14.0f;
+            chosenPos = new Vector3(fbX, fbY, fbZ);
+            Vector3 fbDir = chosenPos - camPos;
+            calculatedAngle = Vector3.Angle(camFwd, fbDir);
+            prevDiff = _lastSpawnDirection != Vector3.zero ? Vector3.Angle(_lastSpawnDirection, fbDir) : calculatedAngle;
+            _lastSpawnDirection = fbDir;
+            dirName = fallbackSign > 0 ? "Right-Mid" : "Left-Mid";
+            return chosenPos;
+        }
+
+        private IEnumerator ReflexSpawnerRoutine()
+        {
+            EnsureSpawnPoints();
+            _lastSpawnDirection = Vector3.zero;
+
+            while (_currentPhase == GamePhase.ReflexFlick)
+            {
+                Camera cam = Camera.main;
+                Vector3 camPos = cam != null ? cam.transform.position : new Vector3(0f, 1.6f, -7f);
+
+                // Stage 1 (Hits 0 - 4): Warmup & Calibration -> 10 to 16 degrees off-center, strictly 1 live drone at a time, 3.8s lifetime
+                if (_phase1HitsCount < 5)
+                {
+                    Vector3 spawnPos = CalculateOffCenterSpawnPosition(cam, 10.0f, 16.0f, out float angle, out string dirName, out float prevDiff);
+                    Debug.Log($"<color=#00FFFF><b>[SPAWN]</b> Stage 1 Drone spawned at ({spawnPos.x:F2}, {spawnPos.y:F2}, {spawnPos.z:F2}) | Angle from Crosshair: {angle:F1}° (Direction: {dirName}) | Prev Angle Diff: {prevDiff:F1}° | Lifetime: 3.8s</color>");
+
+                    TargetDrone spawnedDrone = SpawnDroneAtPosition(spawnPos, Quaternion.LookRotation(camPos - spawnPos), 3.8f);
+
+                    // Strictly ONE live drone at a time in Stage 1
+                    while (spawnedDrone != null && spawnedDrone.IsAlive && _currentPhase == GamePhase.ReflexFlick)
+                    {
+                        yield return null;
+                    }
+                    if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                    yield return new WaitForSeconds(0.40f);
+                }
+                // Stage 2 (Hits 5 - 9): Intermediate Pacing -> 18 to 25 degrees off-center, 2.8s lifetime
+                else if (_phase1HitsCount < 10)
+                {
+                    Vector3 spawnPos = CalculateOffCenterSpawnPosition(cam, 18.0f, 25.0f, out float angle, out string dirName, out float prevDiff);
+                    Debug.Log($"<color=#00FFFF><b>[SPAWN]</b> Stage 2 Drone spawned at ({spawnPos.x:F2}, {spawnPos.y:F2}, {spawnPos.z:F2}) | Angle from Crosshair: {angle:F1}° (Direction: {dirName}) | Prev Angle Diff: {prevDiff:F1}° | Lifetime: 2.8s</color>");
+
+                    TargetDrone spawnedDrone = SpawnDroneAtPosition(spawnPos, Quaternion.LookRotation(camPos - spawnPos), 2.8f);
+
+                    while (spawnedDrone != null && spawnedDrone.IsAlive && _currentPhase == GamePhase.ReflexFlick)
+                    {
+                        yield return null;
+                    }
+                    if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                    yield return new WaitForSeconds(0.35f);
+                }
+                // Stage 3 (Hits 10+): Flow State & Multiplier Scaling -> 20 to 30 degrees, fast 2.0s lifetime
                 else
                 {
-                    int pattern = UnityEngine.Random.Range(0, 3);
-                    switch (pattern)
-                    {
-                        case 0: // Catwalk Double Tap
-                        {
-                            var catL = GetSpawnPointByName("SP_MidCatwalk_Left") ?? droneSpawnPoints[4 % droneSpawnPoints.Length];
-                            var catR = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[5 % droneSpawnPoints.Length];
-                            SpawnSpecificDrone(catL, 2.2f);
-                            yield return new WaitForSeconds(0.40f);
-                            if (_currentPhase != GamePhase.ReflexFlick) yield break;
-                            SpawnSpecificDrone(catR, 2.2f);
-                            yield return new WaitForSeconds(1.4f);
-                            break;
-                        }
-                        case 1: // Flank Transition
-                        {
-                            var flank = UnityEngine.Random.value > 0.5f 
-                                ? (GetSpawnPointByName("SP_LeftFlank") ?? droneSpawnPoints[6 % droneSpawnPoints.Length])
-                                : (GetSpawnPointByName("SP_RightFlank") ?? droneSpawnPoints[7 % droneSpawnPoints.Length]);
-                            SpawnSpecificDrone(flank, 2.0f);
-                            yield return new WaitForSeconds(1.2f);
-                            break;
-                        }
-                        default:
-                        {
-                            var fastSp = GetFlickSpawnPoint(Camera.main);
-                            SpawnSpecificDrone(fastSp, 2.0f);
-                            yield return new WaitForSeconds(1.1f);
-                            break;
-                        }
-                    }
+                    Vector3 spawnPos = CalculateOffCenterSpawnPosition(cam, 20.0f, 30.0f, out float angle, out string dirName, out float prevDiff);
+                    Debug.Log($"<color=#00FFFF><b>[SPAWN]</b> Stage 3 Drone spawned at ({spawnPos.x:F2}, {spawnPos.y:F2}, {spawnPos.z:F2}) | Angle from Crosshair: {angle:F1}° (Direction: {dirName}) | Prev Angle Diff: {prevDiff:F1}° | Lifetime: 2.0s</color>");
+
+                    SpawnDroneAtPosition(spawnPos, Quaternion.LookRotation(camPos - spawnPos), 2.0f);
+                    yield return new WaitForSeconds(1.1f);
                 }
             }
         }
@@ -485,18 +536,24 @@ namespace C9ClutchOperator.Unity
             return droneSpawnPoints.FirstOrDefault(sp => sp != null && sp.name == name);
         }
 
-        private void SpawnSpecificDrone(Transform spawnPoint, float lifetime)
+        private TargetDrone SpawnDroneAtPosition(Vector3 position, Quaternion rotation, float lifetime)
         {
-            if (spawnPoint == null) return;
-            if (_dronePool.Count == 0) return;
+            if (_dronePool.Count == 0) return null;
 
             var drone = _dronePool.Dequeue();
-            drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime);
+            drone.Spawn(position, rotation, lifetime);
 
             drone.OnEliminated += HandleDroneEliminated;
             drone.OnExpired += HandleDroneExpired;
 
-            shooter?.NotifyTargetSpawned(spawnPoint.position, 28f);
+            shooter?.NotifyTargetSpawned(position, 28f);
+            return drone;
+        }
+
+        private void SpawnSpecificDrone(Transform spawnPoint, float lifetime)
+        {
+            if (spawnPoint == null) return;
+            SpawnDroneAtPosition(spawnPoint.position, spawnPoint.rotation, lifetime);
         }
         #endregion
 
@@ -617,17 +674,17 @@ namespace C9ClutchOperator.Unity
             pool.Add(CreateScenario("Teammate eliminated at mid; center lane is now open.", "Rule: Center lane lost = Fall back and guard side choke doorways.",
                 new("Lock Down Side Doorways", true, "Prevents enemy pincer attack from center flank."),
                 new("Solo Sprint Into Mid Revenge", false, "Feeds second consecutive kill to waiting crosshair."),
-                new("Stand Idle in Spawn", false, "Allows enemy to take complete map control.")));
+                new("Hold Initial Site Corner", false, "Allows enemy to take complete center map control.")));
 
             pool.Add(CreateScenario("Defusing core with 6s left; enemy incendiary grenade landing in 2s.", "Rule: Incendiary incoming = Get halfway, then step off the fire.",
                 new("Secure Halfway Checkpoint", true, "Reaches 50% checkpoint before fire forces you off."),
                 new("Abandon Core Immediately", false, "Loses all defuse progress with no time to restart."),
-                new("Burn to Death in Fire", false, "Dies without securing the defusal.")));
+                new("Stick Defuse Through Fire", false, "Incendiary pool ticks faster than health pool, eliminating you before 100%.")));
 
             pool.Add(CreateScenario("Team armed with rapid SMGs; enemy holding long sniper lanes.", "Rule: Close-range weapons = Flash and swarm tight choke.",
                 new("Flash & Swarm Tight Choke", true, "Forces close fights where rapid fire beats rifles."),
                 new("Take 50-Meter Sniper Duels", false, "Spread cannot contest snipers at long range."),
-                new("Camp in Spawn Corner", false, "Runs down match timer without contesting round.")));
+                new("Save SMGs for Next Round", false, "Runs down match timer without contesting round.")));
 
             pool.Add(CreateScenario("Ground starts vibrating with an incoming seismic tremor.", "Rule: Ground shaking = Step sideways out of tremor path.",
                 new("Step Out of Tremor Path", true, "Avoids rate-of-fire and movement speed debuff."),
@@ -637,7 +694,7 @@ namespace C9ClutchOperator.Unity
             pool.Add(CreateScenario("Laser tripwire spotted blocking doorway during entry.", "Rule: Tripwire in doorway = Shoot anchor bracket to disable it.",
                 new("Shoot Anchor to Clear Wire", true, "Cleanses doorway without alerting enemy radar."),
                 new("Walk Directly Through Laser", false, "Revealed and stunned for easy wallbang."),
-                new("Turn Around and Give Up", false, "Stalls execution and wastes team smoke cover.")));
+                new("Rotate to Alternate Chokepoint", false, "Stalls execution and wastes team smoke cover.")));
 
             pool.Add(CreateScenario("Tiebreak Match Point Decider. Hostiles entrenched on site.", "Rule: Match point decider = Group up and execute coordinated retake.",
                 new("Execute Coordinated Retake", true, "Maximizes team sync to break entrenched defense."),
@@ -1313,7 +1370,7 @@ namespace C9ClutchOperator.Unity
                 float toastW = 560f;
                 float toastH = 46f;
                 float toastX = (1920f - toastW) * 0.5f;
-                float toastY = 115f;
+                float toastY = _currentPhase == GamePhase.TacticalCall ? 230f : 115f;
 
                 // Dark cyber backing plate
                 GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.94f);
