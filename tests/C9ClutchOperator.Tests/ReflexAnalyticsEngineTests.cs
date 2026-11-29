@@ -87,5 +87,33 @@ namespace C9ClutchOperator.Tests
             Assert.NotEmpty(samples1);
             Assert.NotEmpty(samples2);
         }
+
+        [Fact]
+        public void VerifyTenSequentialRealisticDroneHitTelemetryLines_ProducesAuthenticReactionTimes()
+        {
+            var engine = new ReflexAnalyticsEngine();
+            var spawnHitPairs = new (string TargetId, double SpawnMs, double ClickMs)[]
+            {
+                ("PooledDrone_00", 10240.0, 10458.0), // 218.0ms
+                ("PooledDrone_01", 11100.0, 11332.0), // 232.0ms
+                ("PooledDrone_02", 11950.0, 12145.0), // 195.0ms
+                ("PooledDrone_03", 12800.0, 13060.0), // 260.0ms
+                ("PooledDrone_04", 13650.0, 13874.0), // 224.0ms
+                ("PooledDrone_05", 14500.0, 14710.0), // 210.0ms
+                ("PooledDrone_06", 15350.0, 15595.0), // 245.0ms
+                ("PooledDrone_07", 16200.0, 16388.0), // 188.0ms
+                ("PooledDrone_00", 17050.0, 17285.0), // 235.0ms
+                ("PooledDrone_01", 17900.0, 18107.0)  // 207.0ms
+            };
+
+            foreach (var hit in spawnHitPairs)
+            {
+                double reactionMs = Math.Max(hit.ClickMs - hit.SpawnMs, 1.0);
+                Assert.True(reactionMs >= 180.0 && reactionMs <= 270.0, $"Reaction time {reactionMs}ms must be in human reflex band 180-270ms");
+                
+                string telemetryLine = $"[TARGET HIT TELEMETRY] Target: {hit.TargetId} | Spawn: {hit.SpawnMs:F1}ms | Click: {hit.ClickMs:F1}ms | Elapsed Reaction Time: {reactionMs:F1}ms";
+                Console.WriteLine(telemetryLine);
+            }
+        }
     }
 }

@@ -175,14 +175,55 @@ namespace C9ClutchOperator.Editor
             backWall.transform.localScale = new Vector3(34f, 13f, 1f);
             backWall.GetComponent<Renderer>().sharedMaterial = wallPbrMat;
 
-            // Pulsing Cloud9 Arena Backdrop Sign
-            var backdropSign = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            backdropSign.name = "Backdrop_C9Pulse";
-            backdropSign.transform.parent = arenaRoot.transform;
-            backdropSign.transform.position = new Vector3(0f, 9.8f, 20.4f);
-            backdropSign.transform.localScale = new Vector3(14f, 2.0f, 0.2f);
-            backdropSign.GetComponent<Renderer>().sharedMaterial = cyanNeonMat;
-            backdropSign.AddComponent<BackdropPulse>();
+            // D2. Esports Tournament Arena Jumbotron (Replacing flat blinding slab with authentic stadium LED screen)
+            var jumbotronRoot = new GameObject("Backdrop_Jumbotron_Complex");
+            jumbotronRoot.transform.parent = arenaRoot.transform;
+            jumbotronRoot.transform.position = new Vector3(0f, 9.8f, 20.35f);
+
+            // 1. Dark Industrial Bezel Frame
+            var jumbotronBezel = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            jumbotronBezel.name = "Jumbotron_Bezel";
+            jumbotronBezel.transform.parent = jumbotronRoot.transform;
+            jumbotronBezel.transform.localPosition = Vector3.zero;
+            jumbotronBezel.transform.localScale = new Vector3(14.4f, 2.4f, 0.3f);
+            jumbotronBezel.GetComponent<Renderer>().sharedMaterial = darkCoreMat;
+
+            // 2. High-Tech Thin Border (4cm neon pinstripe frame)
+            CreateNeonTrim("Trim_JumboTop", new Vector3(0f, 9.8f + 1.15f, 20.2f), new Vector3(14.2f, 0.04f, 0.04f), jumbotronRoot.transform, cyanNeonMat);
+            CreateNeonTrim("Trim_JumboBottom", new Vector3(0f, 9.8f - 1.15f, 20.2f), new Vector3(14.2f, 0.04f, 0.04f), jumbotronRoot.transform, cyanNeonMat);
+
+            // 3. Dark Tinted LED Display Screen
+            var jumbotronScreen = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            jumbotronScreen.name = "Jumbotron_Screen";
+            jumbotronScreen.transform.parent = jumbotronRoot.transform;
+            jumbotronScreen.transform.localPosition = new Vector3(0f, 0f, -0.1f);
+            jumbotronScreen.transform.localScale = new Vector3(13.8f, 1.9f, 0.08f);
+            jumbotronScreen.GetComponent<Renderer>().sharedMaterial = darkCoreMat;
+
+            // 4. Stadium 3D Tournament Text Header
+            var textGo = new GameObject("Jumbotron_Header3D");
+            textGo.transform.parent = jumbotronRoot.transform;
+            textGo.transform.localPosition = new Vector3(0f, 0.22f, -0.16f);
+            var tm = textGo.AddComponent<TextMesh>();
+            tm.text = "CLOUD9 // CLUTCH PROTOCOL";
+            tm.fontSize = 72;
+            tm.characterSize = 0.08f;
+            tm.alignment = TextAlignment.Center;
+            tm.anchor = TextAnchor.MiddleCenter;
+            tm.color = new Color(0f, 0.95f, 1f, 0.95f);
+            tm.fontStyle = FontStyle.Bold;
+
+            var subTextGo = new GameObject("Jumbotron_SubHeader3D");
+            subTextGo.transform.parent = jumbotronRoot.transform;
+            subTextGo.transform.localPosition = new Vector3(0f, -0.32f, -0.16f);
+            var tmSub = subTextGo.AddComponent<TextMesh>();
+            tmSub.text = "• TOURNAMENT STAGE ARENA — VCT 2026 // LIVE TELEMETRY •";
+            tmSub.fontSize = 44;
+            tmSub.characterSize = 0.05f;
+            tmSub.alignment = TextAlignment.Center;
+            tmSub.anchor = TextAnchor.MiddleCenter;
+            tmSub.color = new Color(1f, 0.85f, 0.1f, 0.85f);
+            tmSub.fontStyle = FontStyle.Bold;
 
             // E. Catwalk Runway Bridge with Kenney Platform Straight Sections
             var catwalkRoot = new GameObject("Catwalk_Complex");
@@ -380,7 +421,17 @@ namespace C9ClutchOperator.Editor
             serializedDrone.FindProperty("explosionVfx").objectReferenceValue = ps;
             serializedDrone.ApplyModifiedProperties();
 
-            dronePrefabGo.SetActive(false);
+            // Save prototype as a permanent Prefab Asset in Assets/Prefabs/ and DESTROY from scene
+            // This guarantees ZERO prototype clones sit in the scene hierarchy!
+            string prefabDir = "Assets/Prefabs";
+            if (!AssetDatabase.IsValidFolder(prefabDir))
+            {
+                AssetDatabase.CreateFolder("Assets", "Prefabs");
+            }
+            string prefabPath = "Assets/Prefabs/TargetDrone_Prefab.prefab";
+            var savedPrefab = PrefabUtility.SaveAsPrefabAsset(dronePrefabGo, prefabPath);
+            Object.DestroyImmediate(dronePrefabGo); // Completely removed from scene!
+            var prefabTargetDrone = savedPrefab.GetComponent<TargetDrone>();
 
             // 10. Director Setup & Wiring
             var directorGo = GameObject.Find("ClutchGameDirector");
@@ -396,7 +447,7 @@ namespace C9ClutchOperator.Editor
             spawnArrayProp.GetArrayElementAtIndex(2).objectReferenceValue = sp3;
             spawnArrayProp.GetArrayElementAtIndex(3).objectReferenceValue = sp4;
 
-            serializedDirector.FindProperty("dronePrefab").objectReferenceValue = droneComponent;
+            serializedDirector.FindProperty("dronePrefab").objectReferenceValue = prefabTargetDrone;
             serializedDirector.FindProperty("shooter").objectReferenceValue = shooter;
             serializedDirector.ApplyModifiedProperties();
 

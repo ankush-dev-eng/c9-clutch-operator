@@ -107,9 +107,11 @@ namespace C9ClutchOperator.Unity
         private bool _tick25Passed, _tick50Passed, _tick75Passed;
 
         // Initials Entry State
-        private readonly char[] _initials = new char[] { 'A', 'C', 'E' };
+        // Initials Entry State (Starts blank '___' to prevent booth spam; uncompleted runs discard)
+        private readonly char[] _initials = new char[] { '_', '_', '_' };
         private int _selectedInitialIndex = 0;
-        private float _initialsCountdown = 10f;
+        private float _initialsCountdown = 15f;
+        private bool _hasUserEnteredInitials = false;
 
         // Kiosk & Operator Reliability
         private float _operatorExitHoldTime = 0f;
@@ -139,6 +141,16 @@ namespace C9ClutchOperator.Unity
             Instance = this;
             string leaderboardPath = Path.Combine(Application.persistentDataPath, "c9_booth_leaderboard.json");
             _leaderboard = new BoothLeaderboardManager(leaderboardPath);
+
+            // Sanitize hierarchy: purge any lingering or duplicate prototype drones from the scene
+            var prototypes = FindObjectsByType<TargetDrone>(FindObjectsInactive.Include);
+            foreach (var p in prototypes)
+            {
+                if (p.transform.parent != transform)
+                {
+                    Destroy(p.gameObject);
+                }
+            }
 
             _audioSource = GetComponent<AudioSource>();
             if (_audioSource == null) _audioSource = gameObject.AddComponent<AudioSource>();
@@ -340,8 +352,12 @@ namespace C9ClutchOperator.Unity
 
                 case GamePhase.InitialsEntry:
                     RecycleAllDrones();
-                    _initialsCountdown = 10f;
+                    _initials[0] = '_';
+                    _initials[1] = '_';
+                    _initials[2] = '_';
                     _selectedInitialIndex = 0;
+                    _initialsCountdown = 15f;
+                    _hasUserEnteredInitials = false;
                     Cursor.lockState = CursorLockMode.None;
                     Cursor.visible = true;
                     break;
@@ -370,6 +386,12 @@ namespace C9ClutchOperator.Unity
 
         private void ConfirmInitials()
         {
+            // Reject confirmation if user hasn't typed all 3 letters
+            if (_initials[0] == '_' || _initials[1] == '_' || _initials[2] == '_')
+            {
+                return;
+            }
+
             string playerTag = $"C9_{new string(_initials)}";
             RecordSessionToLeaderboard(playerTag);
             TransitionToPhase(GamePhase.Results);
@@ -1156,78 +1178,79 @@ namespace C9ClutchOperator.Unity
                 return;
             }
 
-            // Top-Left HUD: Score & Operator Rank Panel
-            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.88f);
-            GUI.DrawTexture(new Rect(50, 24, 340, 76), Texture2D.whiteTexture);
-            GUI.color = new Color(0f, 0.64f, 0.88f, 0.8f);
-            GUI.DrawTexture(new Rect(50, 24, 340, 2), Texture2D.whiteTexture);
+            // Top-Left HUD: Score & Operator Rank Panel (2x Larger Broadcast Scale)
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.92f);
+            GUI.DrawTexture(new Rect(50, 18, 420, 102), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.64f, 0.88f, 0.85f);
+            GUI.DrawTexture(new Rect(50, 18, 420, 3), Texture2D.whiteTexture);
 
             var leftScoreStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 24,
+                fontSize = 38,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
             GUI.color = new Color(0f, 0.95f, 1f); // Neon Cyan
-            GUI.Label(new Rect(68, 28, 300, 36), $"SCORE: {_scoringEngine.CurrentScore:N0}", leftScoreStyle);
+            GUI.Label(new Rect(72, 22, 380, 50), $"SCORE: {_scoringEngine.CurrentScore:N0}", leftScoreStyle);
 
             var leftRankStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 17,
+                fontSize = 22,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleLeft
             };
             GUI.color = new Color(1f, 0.75f, 0.1f); // Gold
-            GUI.Label(new Rect(68, 64, 300, 28), $"OPERATOR RANK: {_scoringEngine.CurrentRank}", leftRankStyle);
+            GUI.Label(new Rect(72, 74, 380, 36), $"OPERATOR RANK: {_scoringEngine.CurrentRank}", leftRankStyle);
 
-            // Top-Center HUD: Phase Badge & Stage Countdown Timer
-            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.88f);
-            GUI.DrawTexture(new Rect(710, 24, 500, 76), Texture2D.whiteTexture);
-            GUI.color = new Color(0f, 0.95f, 1f, 0.8f);
-            GUI.DrawTexture(new Rect(710, 24, 500, 2), Texture2D.whiteTexture);
+            // Top-Center HUD: Phase Badge & Stage Countdown Timer (2x Larger Broadcast Scale)
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.92f);
+            GUI.DrawTexture(new Rect(670, 18, 580, 102), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.95f, 1f, 0.85f);
+            GUI.DrawTexture(new Rect(670, 18, 580, 3), Texture2D.whiteTexture);
 
             string phaseName = _currentPhase == GamePhase.ReflexFlick ? "PHASE 1/3: REFLEX FLICK" :
                               (_currentPhase == GamePhase.TacticalCall ? "PHASE 2/3: TACTICAL CALL" : "PHASE 3/3: CLUTCH DEFUSE");
 
             var centerPhaseStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 21,
+                fontSize = 22,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
             GUI.color = Color.white;
-            GUI.Label(new Rect(710, 28, 500, 34), phaseName, centerPhaseStyle);
+            GUI.Label(new Rect(670, 24, 580, 34), phaseName, centerPhaseStyle);
 
             var centerTimerStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 18,
+                fontSize = 38,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
-            GUI.color = _matchTimer <= 10f ? new Color(1f, 0.25f, 0.35f) : new Color(0.7f, 0.88f, 1.0f);
-            GUI.Label(new Rect(710, 62, 500, 28), $"STAGE TIME: {_matchTimer:F1}s", centerTimerStyle);
+            GUI.color = _matchTimer <= 10f ? new Color(1f, 0.25f, 0.35f) : new Color(0f, 0.95f, 1.0f);
+            GUI.Label(new Rect(670, 60, 580, 50), $"STAGE TIME: {_matchTimer:F1}s", centerTimerStyle);
 
-            // Top-Right HUD: Streak Multiplier Badge Panel
-            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.88f);
-            GUI.DrawTexture(new Rect(1530, 24, 340, 76), Texture2D.whiteTexture);
+            // Top-Right HUD: Streak Multiplier Badge Panel (2x Larger Broadcast Scale)
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.92f);
+            GUI.DrawTexture(new Rect(1450, 18, 420, 102), Texture2D.whiteTexture);
             GUI.color = _scoringEngine.StreakMultiplier >= 2.5 ? new Color(1f, 0.2f, 0.45f) : new Color(0f, 0.95f, 1f);
-            GUI.DrawTexture(new Rect(1530, 24, 340, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(1450, 18, 420, 3), Texture2D.whiteTexture);
 
             var rightStreakStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 24,
+                fontSize = 38,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight
             };
-            GUI.Label(new Rect(1550, 28, 300, 36), $"STREAK: {_scoringEngine.StreakMultiplier:F1}x", rightStreakStyle);
+            GUI.Label(new Rect(1470, 22, 380, 50), $"STREAK: {_scoringEngine.StreakMultiplier:F1}x", rightStreakStyle);
 
             var rightSubStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16,
+                fontSize = 20,
+                fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleRight
             };
             GUI.color = new Color(0.7f, 0.85f, 1.0f);
-            GUI.Label(new Rect(1550, 64, 300, 28), $"MAX STREAK: {_scoringEngine.MaxStreak} HITS", rightSubStyle);
+            GUI.Label(new Rect(1470, 74, 380, 36), $"MAX STREAK: {_scoringEngine.MaxStreak} HITS", rightSubStyle);
 
             // Center Tactical Crosshair (960, 540)
             float cx = 960f;
@@ -1360,16 +1383,32 @@ namespace C9ClutchOperator.Unity
             string subLabel = _isDefusing ? "DEFUSING" : (_defuseProgress > 0 ? "DECAYING" : "READY");
             GUI.Label(new Rect(cx + 72, cy + 6, 160, 20), subLabel, defuseSubStyle);
 
-            // Call to action prompt below crosshair
+            // Call to action prompt in high-contrast dark pill capsule below crosshair
+            float pillW = 340f;
+            float pillH = 38f;
+            float pillX = cx - pillW * 0.5f;
+            float pillY = cy + 72f;
+
+            // Pill dark background
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.94f);
+            GUI.DrawTexture(new Rect(pillX, pillY, pillW, pillH), Texture2D.whiteTexture);
+
+            // Pill border (gold if defusing, cyan if ready)
+            GUI.color = _isDefusing ? new Color(1f, 0.85f, 0.2f, 0.9f) : new Color(0f, 0.95f, 1f, 0.85f);
+            GUI.DrawTexture(new Rect(pillX, pillY, pillW, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(pillX, pillY + pillH - 2, pillW, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(pillX, pillY, 2, pillH), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(pillX + pillW - 2, pillY, 2, pillH), Texture2D.whiteTexture);
+
             var promptStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 16,
+                fontSize = 15,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
-            GUI.color = _isDefusing ? new Color(0f, 1f, 0.5f) : new Color(1f, 0.85f, 0.2f);
-            string promptText = _isDefusing ? "HOLDING DEFUSE CLAMP" : "[HOLD SPACE / RMB TO DEFUSE]";
-            GUI.Label(new Rect(cx - 200, cy + 72, 400, 24), promptText, promptStyle);
+            GUI.color = Color.white; // Crisp high-contrast white text (WCAG AAA against dark pill)
+            string promptText = _isDefusing ? "⚡ DEFUSING QUANTUM CORE ⚡" : "HOLD [SPACE] OR [RMB] TO DEFUSE";
+            GUI.Label(new Rect(pillX, pillY, pillW, pillH), promptText, promptStyle);
 
             // 5. Peeker Threat Telegraph Arc & Screen-Edge Directional Alerts
             if (_activePeeker != null && _activePeeker.IsPeeker)
@@ -1534,7 +1573,17 @@ namespace C9ClutchOperator.Unity
             _initialsCountdown -= Time.deltaTime;
             if (_initialsCountdown <= 0f)
             {
-                ConfirmInitials();
+                // Unclaimed timeout: Discard from leaderboard to prevent spamming C9_ACE or fake entries
+                if (_hasUserEnteredInitials && _initials[0] != '_' && _initials[1] != '_' && _initials[2] != '_')
+                {
+                    ConfirmInitials();
+                }
+                else
+                {
+                    Debug.Log("<color=yellow><b>[LEADERBOARD]</b> Callsign entry timed out without player claim. Session omitted from booth leaderboard.</color>");
+                    _lastSessionSummary = _scoringEngine.FinalizeSession(Guid.NewGuid().ToString(), "--- [UNCLAIMED]", _scoringEngine.History);
+                    TransitionToPhase(GamePhase.Results);
+                }
                 return;
             }
 
@@ -1546,8 +1595,9 @@ namespace C9ClutchOperator.Unity
                     if (Keyboard.current[k].wasPressedThisFrame)
                     {
                         _initials[_selectedInitialIndex] = (char)('A' + (k - Key.A));
+                        _hasUserEnteredInitials = true;
                         _selectedInitialIndex = (_selectedInitialIndex + 1) % 3;
-                        _initialsCountdown = 10f;
+                        _initialsCountdown = 15f;
                         if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.45f);
                         break;
                     }
@@ -1557,13 +1607,13 @@ namespace C9ClutchOperator.Unity
                 if (Keyboard.current.leftArrowKey.wasPressedThisFrame || Keyboard.current.aKey.wasPressedThisFrame)
                 {
                     _selectedInitialIndex = (_selectedInitialIndex + 2) % 3;
-                    _initialsCountdown = 10f;
+                    _initialsCountdown = 15f;
                     if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.35f);
                 }
                 else if (Keyboard.current.rightArrowKey.wasPressedThisFrame || Keyboard.current.dKey.wasPressedThisFrame)
                 {
                     _selectedInitialIndex = (_selectedInitialIndex + 1) % 3;
-                    _initialsCountdown = 10f;
+                    _initialsCountdown = 15f;
                     if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.35f);
                 }
 
@@ -1580,8 +1630,11 @@ namespace C9ClutchOperator.Unity
                 // Confirm key
                 if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame)
                 {
-                    ConfirmInitials();
-                    return;
+                    if (_initials[0] != '_' && _initials[1] != '_' && _initials[2] != '_')
+                    {
+                        ConfirmInitials();
+                        return;
+                    }
                 }
             }
 
@@ -1602,11 +1655,20 @@ namespace C9ClutchOperator.Unity
         private void CycleInitial(int index, int delta)
         {
             char c = _initials[index];
-            int next = c - 'A' + delta;
-            if (next < 0) next = 25;
-            if (next > 25) next = 0;
+            int next;
+            if (c == '_')
+            {
+                next = delta > 0 ? 0 : 25;
+            }
+            else
+            {
+                next = c - 'A' + delta;
+                if (next < 0) next = 25;
+                if (next > 25) next = 0;
+            }
             _initials[index] = (char)('A' + next);
-            _initialsCountdown = 10f;
+            _hasUserEnteredInitials = true;
+            _initialsCountdown = 15f;
             if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.35f);
         }
 
@@ -1711,7 +1773,8 @@ namespace C9ClutchOperator.Unity
                 }
             }
 
-            // Full Callsign Preview
+            // Full Callsign Preview & Validation
+            bool isComplete = _initials[0] != '_' && _initials[1] != '_' && _initials[2] != '_';
             float previewY = boxesY + boxH + 60;
             var previewStyle = new GUIStyle(GUI.skin.label)
             {
@@ -1719,20 +1782,29 @@ namespace C9ClutchOperator.Unity
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
-            GUI.color = new Color(0f, 0.95f, 1f);
-            GUI.Label(new Rect(cardX, previewY, cardW, 32), $"CALLSIGN PREVIEW: C9_{new string(_initials)}", previewStyle);
+            GUI.color = isComplete ? new Color(0f, 0.95f, 1f) : new Color(0.7f, 0.75f, 0.85f);
+            string previewText = isComplete ? $"CALLSIGN PREVIEW: C9_{new string(_initials)}" : "CALLSIGN PREVIEW: C9_ _ _ _ (ENTER 3 LETTERS)";
+            GUI.Label(new Rect(cardX, previewY, cardW, 32), previewText, previewStyle);
 
             // Confirm Button
-            float btnW = 460f;
+            float btnW = 480f;
             float btnH = 54f;
             float btnX = cardX + (cardW - btnW) * 0.5f;
             float btnY = previewY + 44;
 
-            GUI.color = new Color(0f, 0.85f, 1f);
-            if (GUI.Button(new Rect(btnX, btnY, btnW, btnH), "CONFIRM & VIEW AIM DNA  ➔", GUI.skin.button))
+            if (isComplete)
             {
-                ConfirmInitials();
-                return;
+                GUI.color = new Color(0f, 0.95f, 1f);
+                if (GUI.Button(new Rect(btnX, btnY, btnW, btnH), "CLAIM STANDING ON LEADERBOARD  ➔", GUI.skin.button))
+                {
+                    ConfirmInitials();
+                    return;
+                }
+            }
+            else
+            {
+                GUI.color = new Color(0.4f, 0.5f, 0.65f);
+                GUI.Box(new Rect(btnX, btnY, btnW, btnH), "[ TYPE 3 LETTERS TO CLAIM STANDING ]");
             }
 
             // Countdown note
@@ -1742,7 +1814,10 @@ namespace C9ClutchOperator.Unity
                 alignment = TextAnchor.MiddleCenter
             };
             GUI.color = new Color(0.65f, 0.75f, 0.85f);
-            GUI.Label(new Rect(cardX, btnY + btnH + 12, cardW, 24), $"Auto-confirming in {_initialsCountdown:F0}s... (Type letters or press Enter)", autoStyle);
+            string autoText = isComplete
+                ? $"Auto-saving in {_initialsCountdown:F0}s... (Press Enter to confirm)"
+                : $"Auto-discarding in {_initialsCountdown:F0}s... (Abandoned runs are skipped without saving)";
+            GUI.Label(new Rect(cardX, btnY + btnH + 12, cardW, 24), autoText, autoStyle);
         }
         #endregion
 

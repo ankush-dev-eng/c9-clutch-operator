@@ -13,14 +13,14 @@ namespace C9ClutchOperator.Unity
     public class ClutchWeaponViewmodel : MonoBehaviour
     {
         [Header("Viewmodel Transform & Rest Pose")]
-        [SerializeField] private Vector3 restLocalPosition = new Vector3(0.24f, -0.16f, 0.42f);
-        [SerializeField] private Vector3 restLocalEuler = new Vector3(0f, -3.5f, 0f);
+        [SerializeField] private Vector3 restLocalPosition = new Vector3(0.28f, -0.21f, 0.38f);
+        [SerializeField] private Vector3 restLocalEuler = new Vector3(1.2f, -2.5f, -1.2f);
 
         [Header("Recoil Impulse Parameters")]
-        [SerializeField] private float kickZ = 0.055f;
-        [SerializeField] private float kickY = 0.012f;
-        [SerializeField] private float kickPitch = 4.5f;
-        [SerializeField] private float kickYaw = 1.0f;
+        [SerializeField] private float kickZ = 0.045f;
+        [SerializeField] private float kickY = 0.010f;
+        [SerializeField] private float kickPitch = 4.0f;
+        [SerializeField] private float kickYaw = 0.8f;
         [SerializeField] private float returnSpeed = 16f;
 
         [Header("Weapon Sway & Breathing")]
@@ -138,12 +138,54 @@ namespace C9ClutchOperator.Unity
                 _impactParticleSystem.transform.rotation = Quaternion.LookRotation(hitNormal);
                 _impactParticleSystem.Play();
             }
+
+            // Spawn temporary glowing bullet impact decal on walls
+            if (gameObject.activeInHierarchy)
+            {
+                StartCoroutine(SpawnImpactDecalRoutine(hitPoint, hitNormal));
+            }
+        }
+
+        private IEnumerator SpawnImpactDecalRoutine(Vector3 hitPoint, Vector3 hitNormal)
+        {
+            var decal = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            decal.name = "Bullet_Impact_Decal";
+            decal.transform.position = hitPoint + hitNormal * 0.012f;
+            decal.transform.rotation = Quaternion.LookRotation(-hitNormal);
+            decal.transform.localScale = new Vector3(0.18f, 0.18f, 0.18f);
+            DestroyImmediate(decal.GetComponent<Collider>());
+
+            var ren = decal.GetComponent<Renderer>();
+            var decalMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+            decalMat.color = new Color(0.04f, 0.06f, 0.09f, 0.95f);
+            decalMat.EnableKeyword("_EMISSION");
+            decalMat.SetColor("_EmissionColor", new Color(0f, 0.95f, 1f) * 1.5f);
+            ren.sharedMaterial = decalMat;
+
+            float elapsed = 0f;
+            float duration = 2.2f;
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                float alpha = Mathf.Clamp01(1f - (elapsed / duration));
+                decalMat.SetColor("_EmissionColor", new Color(0f, 0.95f, 1f) * (1.5f * alpha));
+                yield return null;
+            }
+            Destroy(decal);
         }
 
         private IEnumerator MuzzleFlashRoutine(float duration)
         {
-            if (_muzzleFlashLight != null) _muzzleFlashLight.enabled = true;
-            if (_muzzleFlashMesh != null) _muzzleFlashMesh.SetActive(true);
+            if (_muzzleFlashLight != null)
+            {
+                _muzzleFlashLight.intensity = 7.5f;
+                _muzzleFlashLight.enabled = true;
+            }
+            if (_muzzleFlashMesh != null)
+            {
+                _muzzleFlashMesh.transform.localRotation = Quaternion.Euler(45f, 45f, Random.Range(0f, 90f));
+                _muzzleFlashMesh.SetActive(true);
+            }
 
             yield return new WaitForSeconds(duration);
 
@@ -164,7 +206,7 @@ namespace C9ClutchOperator.Unity
             _weaponRoot.transform.localPosition = restLocalPosition;
             _weaponRoot.transform.localRotation = Quaternion.Euler(restLocalEuler);
 
-            // PBR Materials
+            // PBR Materials (Calibrated to 1.35x emission so edge lines maintain gradients without burnout)
             var bodyMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
             {
                 color = new Color(0.06f, 0.08f, 0.12f)
@@ -174,23 +216,23 @@ namespace C9ClutchOperator.Unity
 
             var barrelMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
             {
-                color = new Color(0.75f, 0.82f, 0.92f)
+                color = new Color(0.72f, 0.80f, 0.90f)
             };
             if (barrelMat.HasProperty("_Metallic")) barrelMat.SetFloat("_Metallic", 0.95f);
             if (barrelMat.HasProperty("_Smoothness")) barrelMat.SetFloat("_Smoothness", 0.85f);
 
             var cyanGlowMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
-            cyanGlowMat.color = new Color(0f, 0.64f, 0.88f);
+            cyanGlowMat.color = new Color(0f, 0.72f, 0.92f);
             cyanGlowMat.EnableKeyword("_EMISSION");
-            cyanGlowMat.SetColor("_EmissionColor", new Color(0f, 0.95f, 1f) * 2.5f);
+            cyanGlowMat.SetColor("_EmissionColor", new Color(0f, 0.95f, 1f) * 1.35f);
 
-            // 1. Receiver Body Chassis (Angled Carbon Housing)
+            // 1. Receiver Body Chassis (Compact 30% reduction, sleek angled carbon housing)
             var chassis = GameObject.CreatePrimitive(PrimitiveType.Cube);
             chassis.name = "Receiver_Chassis";
             chassis.transform.parent = _weaponRoot.transform;
             chassis.transform.localPosition = new Vector3(0f, 0f, 0f);
             chassis.transform.localRotation = Quaternion.identity;
-            chassis.transform.localScale = new Vector3(0.09f, 0.12f, 0.42f);
+            chassis.transform.localScale = new Vector3(0.062f, 0.082f, 0.28f);
             chassis.GetComponent<Renderer>().sharedMaterial = bodyMat;
             DestroyImmediate(chassis.GetComponent<Collider>());
 
@@ -198,60 +240,70 @@ namespace C9ClutchOperator.Unity
             var barrel1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             barrel1.name = "Barrel_Upper";
             barrel1.transform.parent = _weaponRoot.transform;
-            barrel1.transform.localPosition = new Vector3(0f, 0.035f, 0.28f);
+            barrel1.transform.localPosition = new Vector3(0f, 0.022f, 0.19f);
             barrel1.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            barrel1.transform.localScale = new Vector3(0.032f, 0.18f, 0.032f);
+            barrel1.transform.localScale = new Vector3(0.020f, 0.12f, 0.020f);
             barrel1.GetComponent<Renderer>().sharedMaterial = barrelMat;
             DestroyImmediate(barrel1.GetComponent<Collider>());
 
             var barrel2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             barrel2.name = "Barrel_Lower";
             barrel2.transform.parent = _weaponRoot.transform;
-            barrel2.transform.localPosition = new Vector3(0f, -0.025f, 0.28f);
+            barrel2.transform.localPosition = new Vector3(0f, -0.018f, 0.19f);
             barrel2.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            barrel2.transform.localScale = new Vector3(0.028f, 0.18f, 0.028f);
+            barrel2.transform.localScale = new Vector3(0.017f, 0.12f, 0.017f);
             barrel2.GetComponent<Renderer>().sharedMaterial = barrelMat;
             DestroyImmediate(barrel2.GetComponent<Collider>());
 
-            // Barrel Energy Conduit Rings (Glowing Emissive Bands)
+            // Thin 2mm Barrel Energy Conduit Rings
             var ring1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             ring1.name = "EnergyRing_Front";
             ring1.transform.parent = _weaponRoot.transform;
-            ring1.transform.localPosition = new Vector3(0f, 0.005f, 0.36f);
+            ring1.transform.localPosition = new Vector3(0f, 0.002f, 0.25f);
             ring1.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            ring1.transform.localScale = new Vector3(0.048f, 0.025f, 0.048f);
+            ring1.transform.localScale = new Vector3(0.032f, 0.008f, 0.032f);
             ring1.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
             DestroyImmediate(ring1.GetComponent<Collider>());
 
-            // 3. Top Optical Sight Rail & Holographic Frame
+            // 3. Top Optical Sight Rail & Micro Holographic Reticle
             var sightBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
             sightBase.name = "Sight_Base";
             sightBase.transform.parent = _weaponRoot.transform;
-            sightBase.transform.localPosition = new Vector3(0f, 0.075f, -0.02f);
-            sightBase.transform.localScale = new Vector3(0.045f, 0.035f, 0.14f);
+            sightBase.transform.localPosition = new Vector3(0f, 0.052f, -0.01f);
+            sightBase.transform.localScale = new Vector3(0.032f, 0.024f, 0.10f);
             sightBase.GetComponent<Renderer>().sharedMaterial = bodyMat;
             DestroyImmediate(sightBase.GetComponent<Collider>());
 
             var sightGlass = GameObject.CreatePrimitive(PrimitiveType.Cube);
             sightGlass.name = "Sight_HoloDot";
             sightGlass.transform.parent = _weaponRoot.transform;
-            sightGlass.transform.localPosition = new Vector3(0f, 0.105f, -0.02f);
-            sightGlass.transform.localScale = new Vector3(0.012f, 0.012f, 0.005f);
+            sightGlass.transform.localPosition = new Vector3(0f, 0.072f, -0.01f);
+            sightGlass.transform.localScale = new Vector3(0.008f, 0.008f, 0.004f);
             sightGlass.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
             DestroyImmediate(sightGlass.GetComponent<Collider>());
 
-            // 4. Glowing Cloud9 Cyan Energy Cell (Magazine on Left Side)
-            var mag = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            mag.name = "EnergyCell_CyanGlow";
-            mag.transform.parent = _weaponRoot.transform;
-            mag.transform.localPosition = new Vector3(-0.052f, -0.02f, 0.06f);
-            mag.transform.localRotation = Quaternion.Euler(0f, 0f, 12f);
-            mag.transform.localScale = new Vector3(0.025f, 0.08f, 0.16f);
-            mag.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
-            DestroyImmediate(mag.GetComponent<Collider>());
+            // 4. Tactical Side Energy Magazine with Thin Edge Indicator Pinstripe (NO solid glowing slab)
+            var magCasing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            magCasing.name = "EnergyCell_DarkCasing";
+            magCasing.transform.parent = _weaponRoot.transform;
+            magCasing.transform.localPosition = new Vector3(-0.038f, -0.018f, 0.04f);
+            magCasing.transform.localRotation = Quaternion.Euler(0f, 0f, 10f);
+            magCasing.transform.localScale = new Vector3(0.016f, 0.055f, 0.11f);
+            magCasing.GetComponent<Renderer>().sharedMaterial = bodyMat;
+            DestroyImmediate(magCasing.GetComponent<Collider>());
 
-            // 5. Muzzle Flash Point Light & Diamond Quad
-            var muzzlePos = new Vector3(0f, 0.035f, 0.48f);
+            // Razor-thin 2mm neon pinstripe running along the magazine edge
+            var magStrip = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            magStrip.name = "EnergyCell_Pinstripe";
+            magStrip.transform.parent = magCasing.transform;
+            magStrip.transform.localPosition = new Vector3(-0.52f, 0f, 0f);
+            magStrip.transform.localRotation = Quaternion.identity;
+            magStrip.transform.localScale = new Vector3(0.12f, 0.12f, 0.85f);
+            magStrip.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
+            DestroyImmediate(magStrip.GetComponent<Collider>());
+
+            // 5. Muzzle Flash Point Light & Diamond Burst
+            var muzzlePos = new Vector3(0f, 0.022f, 0.33f);
 
             var lightGo = new GameObject("Muzzle_Flash_Light");
             lightGo.transform.parent = _weaponRoot.transform;
@@ -259,15 +311,15 @@ namespace C9ClutchOperator.Unity
             _muzzleFlashLight = lightGo.AddComponent<Light>();
             _muzzleFlashLight.type = LightType.Point;
             _muzzleFlashLight.range = 4.5f;
-            _muzzleFlashLight.color = new Color(0.15f, 0.95f, 1.0f);
-            _muzzleFlashLight.intensity = 5.5f;
+            _muzzleFlashLight.color = new Color(0.2f, 0.95f, 1.0f);
+            _muzzleFlashLight.intensity = 7.5f;
             _muzzleFlashLight.enabled = false;
 
             _muzzleFlashMesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _muzzleFlashMesh.name = "Muzzle_Flash_Sprite";
             _muzzleFlashMesh.transform.parent = _weaponRoot.transform;
             _muzzleFlashMesh.transform.localPosition = muzzlePos;
-            _muzzleFlashMesh.transform.localScale = new Vector3(0.09f, 0.09f, 0.09f);
+            _muzzleFlashMesh.transform.localScale = new Vector3(0.07f, 0.07f, 0.07f);
             _muzzleFlashMesh.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
             _muzzleFlashMesh.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
             DestroyImmediate(_muzzleFlashMesh.GetComponent<Collider>());
