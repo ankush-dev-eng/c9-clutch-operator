@@ -26,6 +26,7 @@ namespace C9ClutchOperator.Unity
         [Header("Peeker Threat Lock-On (Phase 3)")]
         [SerializeField] private float peekerLockOnDuration = 0.95f; // Telegraph window before firing
 
+        private Vector3 _baseScale;
         private float _remainingLifetime;
         private bool _isAlive;
         private float _spawnTime;
@@ -56,6 +57,8 @@ namespace C9ClutchOperator.Unity
 
         private void Awake()
         {
+            _baseScale = transform.localScale != Vector3.zero ? transform.localScale : targetScale;
+
             if (droneMesh == null) droneMesh = GetComponentInChildren<MeshRenderer>();
             if (droneMesh != null)
             {
@@ -69,6 +72,7 @@ namespace C9ClutchOperator.Unity
             transform.position = position;
             _spawnPosition = position;
             transform.rotation = rotation;
+            if (_baseScale == Vector3.zero) _baseScale = targetScale;
             transform.localScale = Vector3.zero;
 
             _remainingLifetime = lifetime > 0 ? lifetime : defaultLifetime;
@@ -91,8 +95,8 @@ namespace C9ClutchOperator.Unity
             {
                 float t = Mathf.Clamp01(elapsed / popDur);
                 float ease = EaseOutBack(t);
-                transform.localScale = Vector3.LerpUnclamped(Vector3.zero, targetScale, ease);
-                if (t >= 1f) { transform.localScale = targetScale; _popping = false; }
+                transform.localScale = Vector3.LerpUnclamped(Vector3.zero, _baseScale, ease);
+                if (t >= 1f) { transform.localScale = _baseScale; _popping = false; }
             }
 
             // --- Sinusoidal hover bob (summed sines for organic feel) ---
