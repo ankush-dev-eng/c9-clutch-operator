@@ -97,19 +97,15 @@ graph TD
 ```
 
 ### 1. C# Core Domain (`C9ClutchOperator.Core`)
-- Built for **JetBrains Rider** targeting modern .NET.
+- Built for **JetBrains Rider** targeting modern .NET (`net10.0` and `netstandard2.1`).
 - Implements:
-  - `ClutchScoringEngine`: Sub-millisecond reaction rating, streak multipliers ($1.0\times \to 3.0\times$), rank classification (`S+`, `S`, `A`, `B`, `C`).
-  - `ScenarioFactory`: 5 escalating booth rounds + GRID match telemetry JSON parser.
-  - `BoothLeaderboardManager`: In-memory ranking and persistent storage for convention booths.
-- **12/12 xUnit unit tests** passing with 100% success rate.
+  - `ClutchScoringEngine`: Sub-millisecond reaction rating, streak multipliers ($1.0\times \to 3.0\times$), calibrated rank thresholds ($S+ \ge 12000, \text{acc} \ge 80\%, \le 260\text{ms}$; $S \ge 9000, \text{acc} \ge 70\%, \le 340\text{ms}$).
+  - `ReflexAnalyticsEngine`: Fitts's Law throughput calculation ($ID = \log_2(D/W + 1)$, $TP = ID / MT$) and mouse trajectory linearity ratio.
+  - `BoothLeaderboardManager`: Atomic file writing via `.tmp` file swap, automatic corruption backup, and `[DEMO]` seeded data tagging.
+- **22/22 xUnit unit tests** passing with 100% success rate.
 
-### 2. High-Performance WebGL Booth Client (`C9ClutchOperator.Web`)
-- 60-second real-time countdown loop with 100ms tick updates.
-- 60–144 FPS responsive HTML5 Canvas rendering dynamic radar sweeps and interactive aim targets.
-- Zero-dependency procedural audio synthesis using native Web Audio API oscillators and noise buffers.
-- Kiosk Mode for 10-foot spectator monitors.
-
-### 3. Godot C# Engine Scaffold (`godot/`)
-- Native desktop / console engine alternative using C# scripts (`ClutchGameManager.cs`, `TacticalRadarView.cs`).
-- Easily opened and debugged directly in JetBrains Rider with the Godot plugin.
+### 2. Unity 6 LTS URP Desktop Client (`unity/`)
+- Native Windows x64 build targeting DirectX 12 and Universal Render Pipeline (URP).
+- High-performance, resolution-independent OnGUI HUD virtualized at 1920x1080 across 1080p, 1440p, and 4K spectator displays.
+- **Phase 3 Mechanics**: Radial crosshair defusal ring with decay indicator, 25%/50%/75% audio milestone clicks, hostile peeker lock-on telegraph arc, screen-edge threat indicators, and -28% defuse penalty on hostile shot.
+- **Booth Kiosk Supervisor**: `start_booth_kiosk.bat` running borderless windowed mode with 3s crash auto-restart, mid-run 20s idle abort, and `Ctrl+Shift+Q` 3-second hold operator exit.

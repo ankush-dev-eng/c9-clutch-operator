@@ -96,18 +96,29 @@ namespace C9ClutchOperator.Unity
         private float _tacticalFuseTimer = 4.0f;
         private bool _tacticalAnsweredThisRound = false;
 
-        // Phase 3: Clutch Defuse
+        // Phase 3: Clutch Defuse & Hostile Peeker Duels
         private float _defuseProgress = 0f;
         private const float DefuseRequiredTime = 4.2f;
         private bool _isDefusing = false;
         private bool _defuseSuccess = false;
+        private TargetDrone _activePeeker;
+        private Transform _quantumCoreOrb;
+        private bool _tick25Passed, _tick50Passed, _tick75Passed;
+
+        // Kiosk & Operator Reliability
+        private float _operatorExitHoldTime = 0f;
 
         // Audio Tension Synthesizer
         private AudioSource _audioSource;
         private AudioClip _heartbeatClip;
         private AudioClip _sirenBeepClip;
+        private AudioClip _milestoneClickClip;
+        private AudioClip _peekerShotClip;
+        private AudioClip _peekerLockClip;
+        private AudioClip _crowdCheerClip;
         private float _lastHeartbeatTime = 0f;
         private float _lastSirenBeepTime = 0f;
+        private float _lastLockToneTime = 0f;
 
         public static ClutchGameDirector Instance { get; private set; }
         public GamePhase CurrentPhase => _currentPhase;
@@ -129,6 +140,13 @@ namespace C9ClutchOperator.Unity
 
             _heartbeatClip = CreateProceduralTone(110, 0.12f, 0.8f);
             _sirenBeepClip = CreateProceduralTone(950, 0.15f, 0.4f);
+            _milestoneClickClip = CreateProceduralTone(1480, 0.045f, 0.75f);
+            _peekerLockClip = CreateProceduralTone(640, 0.08f, 0.55f);
+            _peekerShotClip = CreateProceduralTone(160, 0.28f, 0.9f);
+            _crowdCheerClip = CreateProceduralVictoryStinger(2.2f, 0.8f);
+
+            var coreObj = GameObject.Find("Arena_Geometry/Core_Pedestal/QuantumCore") ?? GameObject.Find("QuantumCore");
+            if (coreObj != null) _quantumCoreOrb = coreObj.transform;
 
             SetupTacticalScenarios();
             EnsureSpawnPoints();
@@ -152,12 +170,59 @@ namespace C9ClutchOperator.Unity
         {
             TrackInputActivity();
 
+            // Kiosk Emergency Operator Exit: Hold Ctrl + Shift + Q for 3.0s
+            if (Keyboard.current != null &&
+                Keyboard.current.ctrlKey.isPressed &&
+                Keyboard.current.shiftKey.isPressed &&
+                Keyboard.current.qKey.isPressed)
+            {
+                _operatorExitHoldTime += Time.unscaledDeltaTime;
+                if (_operatorExitHoldTime >= 3.0f)
+                {
+                    Debug.Log("<color=red><b>[KIOSK]</b> Operator emergency exit triggered (Ctrl+Shift+Q 3s hold). Quitting application.</color>");
+                    Application.Quit();
+#if UNITY_EDITOR
+                    UnityEditor.EditorApplication.isPlaying = false;
+#endif
+                }
+            }
+            else
+            {
+                _operatorExitHoldTime = 0f;
+            }
+
+            // Kiosk Cursor Lock Discipline
+            if (_currentPhase == GamePhase.Results)
+            {
+                if (Cursor.lockState != CursorLockMode.None)
+                {
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                }
+            }
+            else
+            {
+                if (Cursor.lockState != CursorLockMode.Locked)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
+            }
+
             if (_currentPhase == GamePhase.Results)
             {
                 if (Time.time - _lastInputTime > inactivityTimeoutSeconds)
                 {
                     StartMatch();
                 }
+                return;
+            }
+
+            // Kiosk Mid-Match Idle Watchdog: 20s without input -> abort back to attract restart
+            if (Time.time - _lastInputTime > 20.0f)
+            {
+                Debug.Log("<color=yellow><b>[KIOSK]</b> Mid-match idle timeout (20s). Aborting to ready state.</color>");
+                StartMatch();
                 return;
             }
 
@@ -209,6 +274,11 @@ namespace C9ClutchOperator.Unity
             _defuseSuccess = false;
             _currentTacticalIndex = 0;
             _lastInputTime = Time.time;
+            _tick25Passed = false;
+            _tick50Passed = false;
+            _tick75Passed = false;
+            _activePeeker = null;
+            _lastLockToneTime = -10f;
 
             TransitionToPhase(GamePhase.ReflexFlick);
             Debug.Log("<color=#00A3E0><b>[MATCH START]</b> 60s Clutch Protocol Live!</color>");
@@ -391,7 +461,7 @@ namespace C9ClutchOperator.Unity
         }
         #endregion
 
-        #region Phase 3: Clutch Defusal
+        #region Phase 3: Clutch Defusal & Hostile Peeker Duels
         private void UpdateClutchDefusePhase()
         {
             if (_defuseSuccess) return;
@@ -406,13 +476,37 @@ namespace C9ClutchOperator.Unity
             {
                 _defuseProgress += Time.deltaTime / DefuseRequiredTime;
 
-                // Heartbeat tension rate accelerates with defusal progress
-                float heartbeatInterval = Mathf.Lerp(0.75f, 0.28f, _defuseProgress);
+                // Milestone progress ticks (audio clicks at 25%, 50%, 75% for audio readability)
+                if (!_tick25Passed && _defuseProgress >= 0.25f)
+                {
+                    _tick25Passed = true;
+                    if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.85f);
+                }
+                if (!_tick50Passed && _defuseProgress >= 0.50f)
+                {
+                    _tick50Passed = true;
+                    if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.90f);
+                }
+                if (!_tick75Passed && _defuseProgress >= 0.75f)
+                {
+                    _tick75Passed = true;
+                    if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 1.0f);
+                }
+
+                // Heartbeat tension rate accelerates with defusal progress (0.72s -> 0.22s)
+                float heartbeatInterval = Mathf.Lerp(0.72f, 0.22f, _defuseProgress);
                 if (Time.time - _lastHeartbeatTime >= heartbeatInterval)
                 {
                     _lastHeartbeatTime = Time.time;
-                    _audioSource.PlayOneShot(_heartbeatClip, 0.6f + _defuseProgress * 0.4f);
-                    FixedClutchCameraController.Instance?.TriggerScreenShake(0.04f + _defuseProgress * 0.05f);
+                    _audioSource.PlayOneShot(_heartbeatClip, 0.6f + _defuseProgress * 0.45f);
+                    FixedClutchCameraController.Instance?.TriggerScreenShake(0.04f + _defuseProgress * 0.06f);
+                }
+
+                // Dynamic Quantum Core Orb Pulsing
+                if (_quantumCoreOrb != null)
+                {
+                    float pulse = 1f + 0.35f * _defuseProgress + 0.08f * Mathf.Sin(Time.time * 12f);
+                    _quantumCoreOrb.localScale = Vector3.one * pulse;
                 }
 
                 if (_defuseProgress >= 1.0f)
@@ -425,12 +519,31 @@ namespace C9ClutchOperator.Unity
                     _lastToastTime = Time.time;
                     _lastToastIsHit = true;
 
+                    if (_crowdCheerClip != null) _audioSource.PlayOneShot(_crowdCheerClip, 0.95f);
+                    FixedClutchCameraController.Instance?.TriggerTrauma(0.85f);
+
                     StartCoroutine(VictoryTransitionRoutine());
                 }
             }
             else
             {
-                _defuseProgress = Mathf.Max(0f, _defuseProgress - Time.deltaTime * 0.15f);
+                // Visible decay when player releases defuse clamp
+                _defuseProgress = Mathf.Max(0f, _defuseProgress - Time.deltaTime * 0.22f);
+                if (_defuseProgress < 0.75f) _tick75Passed = false;
+                if (_defuseProgress < 0.50f) _tick50Passed = false;
+                if (_defuseProgress < 0.25f) _tick25Passed = false;
+            }
+
+            // Peeker lock-on warning chirp
+            if (_activePeeker != null && _activePeeker.IsPeeker)
+            {
+                float lockProg = _activePeeker.PeekerLockOnProgress;
+                float chirpInterval = Mathf.Lerp(0.38f, 0.12f, lockProg);
+                if (Time.time - _lastLockToneTime >= chirpInterval)
+                {
+                    _lastLockToneTime = Time.time;
+                    if (_peekerLockClip != null) _audioSource.PlayOneShot(_peekerLockClip, 0.5f + lockProg * 0.45f);
+                }
             }
         }
 
@@ -438,9 +551,47 @@ namespace C9ClutchOperator.Unity
         {
             while (_currentPhase == GamePhase.ClutchDefuse && !_defuseSuccess)
             {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(2.0f, 3.2f));
-                SpawnRandomDrone(1.5f);
+                yield return new WaitForSeconds(UnityEngine.Random.Range(2.2f, 3.6f));
+                if (_currentPhase != GamePhase.ClutchDefuse || _defuseSuccess) yield break;
+
+                SpawnPeekerDrone(1.6f);
             }
+        }
+
+        private void SpawnPeekerDrone(float lifetime)
+        {
+            if (droneSpawnPoints == null || droneSpawnPoints.Length == 0) return;
+            if (_dronePool.Count == 0) return;
+
+            var spawnPoint = droneSpawnPoints[UnityEngine.Random.Range(0, droneSpawnPoints.Length)];
+            var drone = _dronePool.Dequeue();
+            _activePeeker = drone;
+
+            drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime, asPeeker: true);
+
+            drone.OnEliminated += HandleDroneEliminated;
+            drone.OnExpired += HandleDroneExpired;
+            drone.OnPeekerFired += HandlePeekerFired;
+
+            shooter?.NotifyTargetSpawned(spawnPoint.position, 28f);
+        }
+
+        private void HandlePeekerFired(TargetDrone drone)
+        {
+            drone.OnPeekerFired -= HandlePeekerFired;
+            if (drone == _activePeeker) _activePeeker = null;
+            _dronePool.Enqueue(drone);
+
+            // Hostile Peeker shot penalty: -28% defusal progress & streak broken
+            _defuseProgress = Mathf.Max(0f, _defuseProgress - 0.28f);
+            _scoringEngine.RegisterMiss();
+
+            if (_peekerShotClip != null) _audioSource.PlayOneShot(_peekerShotClip, 1.0f);
+            FixedClutchCameraController.Instance?.TriggerTrauma(0.75f);
+
+            _lastToast = "💥 PEEKER PENALTY! -28% DEFUSE & STREAK RESET";
+            _lastToastTime = Time.time;
+            _lastToastIsHit = false;
         }
 
         private IEnumerator VictoryTransitionRoutine()
@@ -470,6 +621,8 @@ namespace C9ClutchOperator.Unity
         {
             drone.OnEliminated -= HandleDroneEliminated;
             drone.OnExpired -= HandleDroneExpired;
+            drone.OnPeekerFired -= HandlePeekerFired;
+            if (drone == _activePeeker) _activePeeker = null;
             _dronePool.Enqueue(drone);
 
             double accuracy = reactionMs < 250 ? 1.0 : (reactionMs < 400 ? 0.8 : 0.6);
@@ -487,6 +640,8 @@ namespace C9ClutchOperator.Unity
         {
             drone.OnEliminated -= HandleDroneEliminated;
             drone.OnExpired -= HandleDroneExpired;
+            drone.OnPeekerFired -= HandlePeekerFired;
+            if (drone == _activePeeker) _activePeeker = null;
             _dronePool.Enqueue(drone);
 
             _scoringEngine.RegisterMiss();
@@ -621,6 +776,37 @@ namespace C9ClutchOperator.Unity
             clip.SetData(samples, 0);
             return clip;
         }
+
+        private static AudioClip CreateProceduralVictoryStinger(float duration, float volume)
+        {
+            int sampleRate = 44100;
+            int sampleCount = (int)(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+            float[] chordFreqs = { 261.63f, 329.63f, 392.00f, 523.25f, 659.25f }; // C Major triumph chord
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = (float)i / sampleCount;
+                float attack = Mathf.Clamp01(progress * 25f);
+                float decay = Mathf.Clamp01(1f - progress * 0.65f);
+                float envelope = attack * decay;
+
+                float tone = 0f;
+                for (int c = 0; c < chordFreqs.Length; c++)
+                {
+                    tone += Mathf.Sin(2f * Mathf.PI * chordFreqs[c] * t) * (1f / (c + 1.2f));
+                }
+
+                // Subtle cheer shimmer noise
+                float noise = (UnityEngine.Random.value * 2f - 1f) * 0.12f;
+                samples[i] = Mathf.Clamp((tone + noise) * envelope * volume, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("VictoryStinger", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
         #endregion
 
         #region Clean Modern OnGUI HUD (16:9 Esports Booth Display)
@@ -719,24 +905,10 @@ namespace C9ClutchOperator.Unity
             GUI.DrawTexture(new Rect(cx - 1, cy - 12, 2, 24), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(cx - 2, cy - 2, 4, 4), Texture2D.whiteTexture);
 
-            // Phase 3: Crosshair Defuse Progress & Hold Meter
+            // Phase 3: Radial Crosshair Defuse Indicator & Peeker Threat Radar
             if (_currentPhase == GamePhase.ClutchDefuse)
             {
-                GUI.color = _isDefusing ? new Color(0.1f, 1f, 0.5f) : new Color(1f, 0.75f, 0.1f);
-                var defuseStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontSize = 18,
-                    fontStyle = FontStyle.Bold,
-                    alignment = TextAnchor.MiddleCenter
-                };
-                string defuseText = _isDefusing ? $"DEFUSING QUANTUM CORE: {(_defuseProgress * 100f):F0}%" : "[HOLD SPACE / RMB TO DEFUSE]";
-                GUI.Label(new Rect(cx - 250, cy + 24, 500, 28), defuseText, defuseStyle);
-
-                // Progress Bar Track & Fill
-                GUI.color = new Color(0.08f, 0.12f, 0.18f, 0.85f);
-                GUI.DrawTexture(new Rect(cx - 150, cy + 56, 300, 12), Texture2D.whiteTexture);
-                GUI.color = _isDefusing ? new Color(0f, 0.95f, 1f) : new Color(1f, 0.7f, 0f);
-                GUI.DrawTexture(new Rect(cx - 150, cy + 56, 300 * _defuseProgress, 12), Texture2D.whiteTexture);
+                RenderCrosshairDefuseIndicator(cx, cy);
             }
 
             // Phase 2: Tactical 3-Card Decision Overlay
@@ -756,6 +928,197 @@ namespace C9ClutchOperator.Unity
                     alignment = TextAnchor.MiddleCenter
                 };
                 GUI.Label(new Rect(0, 430, 1920, 40), _lastToast, toastStyle);
+            }
+
+            // Kiosk Operator Exit Warning Overlay
+            if (_operatorExitHoldTime > 0.2f)
+            {
+                GUI.color = new Color(0.1f, 0.02f, 0.04f, 0.95f);
+                GUI.DrawTexture(new Rect(760, 480, 400, 70), Texture2D.whiteTexture);
+                GUI.color = new Color(1f, 0.2f, 0.3f);
+                GUI.DrawTexture(new Rect(760, 480, 400, 3), Texture2D.whiteTexture);
+                var exitStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                GUI.color = Color.white;
+                GUI.Label(new Rect(760, 485, 400, 32), "OPERATOR EMERGENCY EXIT", exitStyle);
+                var subExitStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+                GUI.color = new Color(1f, 0.85f, 0.2f);
+                GUI.Label(new Rect(760, 517, 400, 26), $"HOLDING QUIT: {(3.0f - _operatorExitHoldTime):F1}s", subExitStyle);
+            }
+        }
+
+        private void RenderCrosshairDefuseIndicator(float cx, float cy)
+        {
+            float radius = 54f;
+            int segments = 36;
+            float step = 360f / segments;
+
+            // 1. Faint circular track background
+            GUI.color = new Color(0.1f, 0.16f, 0.25f, 0.65f);
+            for (int i = 0; i < segments; i++)
+            {
+                float angleDeg = i * step - 90f;
+                float rad = angleDeg * Mathf.Deg2Rad;
+                float px = cx + Mathf.Cos(rad) * radius;
+                float py = cy + Mathf.Sin(rad) * radius;
+                GUI.DrawTexture(new Rect(px - 2, py - 2, 4, 4), Texture2D.whiteTexture);
+            }
+
+            // 2. Filled Arc based on defusal progress (Clockwise starting from 12 o'clock / -90 deg)
+            float fillAngle = _defuseProgress * 360f;
+            Color arcColor = _isDefusing
+                ? Color.Lerp(new Color(0f, 0.95f, 1f), Color.white, _defuseProgress)
+                : new Color(1f, 0.35f, 0.15f); // Red/Orange decay segment on release
+
+            GUI.color = arcColor;
+            int filledSegments = Mathf.CeilToInt((fillAngle / 360f) * segments);
+            for (int i = 0; i <= filledSegments && i < segments; i++)
+            {
+                float angleDeg = i * step - 90f;
+                float rad = angleDeg * Mathf.Deg2Rad;
+                float px = cx + Mathf.Cos(rad) * radius;
+                float py = cy + Mathf.Sin(rad) * radius;
+                GUI.DrawTexture(new Rect(px - 3, py - 3, 6, 6), Texture2D.whiteTexture);
+            }
+
+            // 3. Tick marks at 25% (0 deg), 50% (90 deg), 75% (180 deg)
+            float[] tickAngles = { 0f, 90f, 180f };
+            for (int t = 0; t < tickAngles.Length; t++)
+            {
+                float rad = tickAngles[t] * Mathf.Deg2Rad;
+                float tx = cx + Mathf.Cos(rad) * (radius + 8f);
+                float ty = cy + Mathf.Sin(rad) * (radius + 8f);
+                GUI.color = new Color(1f, 0.85f, 0.2f, 0.95f); // Gold tick
+                GUI.DrawTexture(new Rect(tx - 2, ty - 2, 5, 5), Texture2D.whiteTexture);
+            }
+
+            // 4. Large bold percentage text to the right of crosshair
+            var pctStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 24,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            GUI.color = arcColor;
+            GUI.Label(new Rect(cx + 72, cy - 20, 160, 28), $"{(_defuseProgress * 100f):F0}%", pctStyle);
+
+            var defuseSubStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            GUI.color = _isDefusing ? new Color(0f, 0.95f, 1f, 0.85f) : new Color(1f, 0.5f, 0.2f, 0.85f);
+            string subLabel = _isDefusing ? "DEFUSING" : (_defuseProgress > 0 ? "DECAYING" : "READY");
+            GUI.Label(new Rect(cx + 72, cy + 6, 160, 20), subLabel, defuseSubStyle);
+
+            // Call to action prompt below crosshair
+            var promptStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 16,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = _isDefusing ? new Color(0f, 1f, 0.5f) : new Color(1f, 0.85f, 0.2f);
+            string promptText = _isDefusing ? "HOLDING DEFUSE CLAMP" : "[HOLD SPACE / RMB TO DEFUSE]";
+            GUI.Label(new Rect(cx - 200, cy + 72, 400, 24), promptText, promptStyle);
+
+            // 5. Peeker Threat Telegraph Arc & Screen-Edge Directional Alerts
+            if (_activePeeker != null && _activePeeker.IsPeeker)
+            {
+                RenderPeekerThreatOverlay(cx, cy);
+            }
+        }
+
+        private void RenderPeekerThreatOverlay(float cx, float cy)
+        {
+            float lockProg = _activePeeker.PeekerLockOnProgress;
+            float threatRadius = 76f;
+            int threatSegments = 36;
+            float step = 360f / threatSegments;
+
+            // Outer Red Threat Arc closing down as lock-on approaches 1.0
+            float closeAngle = (1f - lockProg) * 360f;
+            Color threatColor = Color.Lerp(new Color(1f, 0.25f, 0.25f, 0.85f), new Color(1f, 0.9f, 0.1f, 1.0f), lockProg);
+            GUI.color = threatColor;
+
+            int activeThreatSegs = Mathf.CeilToInt((closeAngle / 360f) * threatSegments);
+            for (int i = 0; i <= activeThreatSegs && i < threatSegments; i++)
+            {
+                float angleDeg = i * step - 90f;
+                float rad = angleDeg * Mathf.Deg2Rad;
+                float px = cx + Mathf.Cos(rad) * threatRadius;
+                float py = cy + Mathf.Sin(rad) * threatRadius;
+                GUI.DrawTexture(new Rect(px - 3, py - 3, 6, 6), Texture2D.whiteTexture);
+            }
+
+            // Urgent lock-on countdown alert above crosshair
+            var alertStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 17,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = threatColor;
+            float timeLeft = Mathf.Max(0f, (1f - lockProg) * 0.95f);
+            GUI.Label(new Rect(cx - 250, cy - 88, 500, 26), $"⚠ HOSTILE PEEKER LOCKING ON! ({timeLeft:F1}s) — RELEASE & FIRE!", alertStyle);
+
+            // Screen-edge directional indicator pointing to peeker position
+            Camera cam = Camera.main;
+            if (cam != null && _activePeeker != null)
+            {
+                Vector3 vp = cam.WorldToViewportPoint(_activePeeker.transform.position);
+                if (vp.z > 0f)
+                {
+                    var edgeStyle = new GUIStyle(GUI.skin.label)
+                    {
+                        fontSize = 18,
+                        fontStyle = FontStyle.Bold,
+                        alignment = TextAnchor.MiddleCenter
+                    };
+
+                    if (vp.x < 0.25f)
+                    {
+                        // Left screen-edge alert
+                        GUI.color = new Color(0.08f, 0.02f, 0.04f, 0.85f);
+                        GUI.DrawTexture(new Rect(30, 520, 230, 44), Texture2D.whiteTexture);
+                        GUI.color = threatColor;
+                        GUI.DrawTexture(new Rect(30, 520, 230, 2), Texture2D.whiteTexture);
+                        GUI.Label(new Rect(30, 526, 230, 32), "◀ THREAT PEEKER LEFT", edgeStyle);
+                    }
+                    else if (vp.x > 0.75f)
+                    {
+                        // Right screen-edge alert
+                        GUI.color = new Color(0.08f, 0.02f, 0.04f, 0.85f);
+                        GUI.DrawTexture(new Rect(1660, 520, 230, 44), Texture2D.whiteTexture);
+                        GUI.color = threatColor;
+                        GUI.DrawTexture(new Rect(1660, 520, 230, 2), Texture2D.whiteTexture);
+                        GUI.Label(new Rect(1660, 526, 230, 32), "THREAT PEEKER RIGHT ▶", edgeStyle);
+                    }
+                    else if (vp.y > 0.75f)
+                    {
+                        // Top Catwalk alert
+                        GUI.color = new Color(0.08f, 0.02f, 0.04f, 0.85f);
+                        GUI.DrawTexture(new Rect(850, 115, 220, 38), Texture2D.whiteTexture);
+                        GUI.color = threatColor;
+                        GUI.DrawTexture(new Rect(850, 115, 220, 2), Texture2D.whiteTexture);
+                        GUI.Label(new Rect(850, 119, 220, 30), "▲ CATWALK PEEKER", edgeStyle);
+                    }
+                    else
+                    {
+                        // In viewport: draw diamond/bracket lock indicator on screen
+                        float sx = vp.x * 1920f;
+                        float sy = (1f - vp.y) * 1080f;
+                        GUI.color = threatColor;
+                        GUI.DrawTexture(new Rect(sx - 24, sy - 24, 10, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx - 24, sy - 24, 2, 10), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx + 14, sy - 24, 10, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx + 22, sy - 24, 2, 10), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx - 24, sy + 22, 10, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx - 24, sy + 14, 2, 10), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx + 14, sy + 22, 10, 2), Texture2D.whiteTexture);
+                        GUI.DrawTexture(new Rect(sx + 22, sy + 14, 2, 10), Texture2D.whiteTexture);
+                    }
+                }
             }
         }
 

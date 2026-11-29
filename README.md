@@ -105,6 +105,17 @@ dotnet build C9ClutchOperator.slnx --nologo
 4. (Optional) Run **`Cloud9 > ⚡ Build Complete Booth Arena`** in the menu bar to reconstruct the arena.
 5. Set the Game View resolution to **16:9 (1920x1080)** and hit **Play**.
 
+### Running the Standalone Booth Kiosk (with Watchdog)
+For event booths (PAX, VCT, LCS), launch the included watchdog supervisor:
+```cmd
+start_booth_kiosk.bat
+```
+- **Display**: Forced 1080p borderless windowed (`-popupwindow`) surviving alt-tab popups.
+- **Auto-Crash Recovery**: Relaunches the game within 3 seconds if an unexpected crash occurs.
+- **Operator Emergency Exit**: Hold `Ctrl + Shift + Q` for 3.0 seconds.
+- **Idle Mid-Run Abort**: Aborts back to attract mode after 20 seconds of zero input.
+- **Post-Game Reset**: 14-second countdown resets scorecard back to ready state.
+
 ---
 
 ## 6. Test Suite Results

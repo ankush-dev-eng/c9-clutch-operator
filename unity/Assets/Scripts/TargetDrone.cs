@@ -23,19 +23,28 @@ namespace C9ClutchOperator.Unity
         [SerializeField] private float bobAmplitude = 0.18f;
         [SerializeField] private float bobSpeed = 2.6f;
 
+        [Header("Peeker Threat Lock-On (Phase 3)")]
+        [SerializeField] private float peekerLockOnDuration = 0.95f; // Telegraph window before firing
+
         private float _remainingLifetime;
         private bool _isAlive;
         private float _spawnTime;
         private Vector3 _spawnPosition;
         private bool _popping;
+        private bool _isPeeker;
+        private bool _hasPeekerFired;
 
         // Emissive flash
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         private Material _instanceMat;
         private Color _baseEmission;
 
+        public bool IsPeeker => _isPeeker && _isAlive;
+        public float PeekerLockOnProgress => _isPeeker ? Mathf.Clamp01((Time.time - _spawnTime) / peekerLockOnDuration) : 0f;
+
         public event Action<TargetDrone, double> OnEliminated;
         public event Action<TargetDrone> OnExpired;
+        public event Action<TargetDrone> OnPeekerFired;
 
         // EaseOutBack: peaks ~10% past 1, then settles. Gives a lively overshoot on spawn.
         private static float EaseOutBack(float k)
@@ -55,7 +64,7 @@ namespace C9ClutchOperator.Unity
             }
         }
 
-        public void Spawn(Vector3 position, Quaternion rotation, float lifetime = 2.0f)
+        public void Spawn(Vector3 position, Quaternion rotation, float lifetime = 2.0f, bool asPeeker = false)
         {
             transform.position = position;
             _spawnPosition = position;
@@ -66,6 +75,8 @@ namespace C9ClutchOperator.Unity
             _spawnTime = Time.time;
             _isAlive = true;
             _popping = true;
+            _isPeeker = asPeeker;
+            _hasPeekerFired = false;
             gameObject.SetActive(true);
         }
 
@@ -90,6 +101,27 @@ namespace C9ClutchOperator.Unity
                 float bob = bobAmplitude * (0.6f * Mathf.Sin(Time.time * bobSpeed)
                                           + 0.4f * Mathf.Sin(Time.time * bobSpeed * 1.7f));
                 transform.position = _spawnPosition + Vector3.up * bob;
+            }
+
+            // --- Peeker Threat Lock-On Telegraph & Fire ---
+            if (_isPeeker && !_hasPeekerFired)
+            {
+                float lockProgress = PeekerLockOnProgress;
+                // As lock-on approaches 1.0, pulse emissive from red to blinding threat yellow/white
+                if (_instanceMat != null)
+                {
+                    Color warningColor = Color.Lerp(_baseEmission, new Color(1f, 0.9f, 0.1f) * 5.0f, lockProgress * lockProgress);
+                    _instanceMat.SetColor(EmissionColor, warningColor);
+                }
+
+                if (lockProgress >= 1.0f)
+                {
+                    _hasPeekerFired = true;
+                    OnPeekerFired?.Invoke(this);
+                    _isAlive = false;
+                    gameObject.SetActive(false);
+                    return;
+                }
             }
 
             // --- Lifetime countdown ---

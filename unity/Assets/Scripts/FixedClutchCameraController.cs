@@ -46,11 +46,23 @@ namespace C9ClutchOperator.Unity
 
         private void Update()
         {
-            // Toggle cursor lock with Escape (for kiosk debugging)
+            // Booth Kiosk: In editor, Escape toggles cursor. In builds, cursor stays locked during gameplay.
+#if UNITY_EDITOR
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 Cursor.lockState = Cursor.lockState == CursorLockMode.Locked ? CursorLockMode.None : CursorLockMode.Locked;
                 Cursor.visible = Cursor.lockState != CursorLockMode.Locked;
+            }
+#endif
+
+            // Auto-relock on click if lost during gameplay
+            if (ClutchGameDirector.Instance != null && ClutchGameDirector.Instance.CurrentPhase != GamePhase.Results)
+            {
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+                {
+                    Cursor.lockState = CursorLockMode.Locked;
+                    Cursor.visible = false;
+                }
             }
 
             if (Cursor.lockState == CursorLockMode.Locked && Mouse.current != null)
