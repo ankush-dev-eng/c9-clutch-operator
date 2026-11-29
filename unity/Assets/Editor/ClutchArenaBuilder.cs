@@ -383,7 +383,7 @@ namespace C9ClutchOperator.Editor
                 if (col == null)
                 {
                     var sc = dronePrefabGo.AddComponent<SphereCollider>();
-                    sc.radius = 9.5f; // 9.5 * 0.20 = 1.9m world hit sphere radius
+                    sc.radius = 1.5f / 0.20f; // 1.5m world hit sphere radius
                 }
             }
             else

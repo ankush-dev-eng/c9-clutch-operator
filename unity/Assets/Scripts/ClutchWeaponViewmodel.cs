@@ -150,10 +150,16 @@ namespace C9ClutchOperator.Unity
         {
             var decal = GameObject.CreatePrimitive(PrimitiveType.Quad);
             decal.name = "Bullet_Impact_Decal";
+            decal.layer = 2; // Layer 2 = Ignore Raycast (100% guarantee it never intercepts player rays)
+            var col = decal.GetComponent<Collider>();
+            if (col != null) DestroyImmediate(col);
+
+            // Parent under weapon root or camera to keep scene root clean
+            if (_weaponRoot != null) decal.transform.parent = _weaponRoot.transform;
+
             decal.transform.position = hitPoint + hitNormal * 0.012f;
             decal.transform.rotation = Quaternion.LookRotation(-hitNormal);
             decal.transform.localScale = new Vector3(0.18f, 0.18f, 0.18f);
-            DestroyImmediate(decal.GetComponent<Collider>());
 
             var ren = decal.GetComponent<Renderer>();
             var decalMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));

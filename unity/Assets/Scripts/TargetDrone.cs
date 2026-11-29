@@ -79,7 +79,19 @@ namespace C9ClutchOperator.Unity
             _spawnPosition = position;
             transform.rotation = rotation;
             if (_baseScale == Vector3.zero) _baseScale = targetScale;
-            transform.localScale = Vector3.zero;
+            transform.localScale = _baseScale;
+
+            // Set SphereCollider radius so world radius is strictly 1.5m (independent of scale)
+            var sc = GetComponent<SphereCollider>();
+            if (sc != null)
+            {
+                float scaleX = Mathf.Abs(transform.lossyScale.x);
+                if (scaleX > 0.001f)
+                {
+                    sc.radius = 1.5f / scaleX;
+                }
+                Debug.Log($"[TargetDrone] Spawned {name} | World Radius: {sc.radius * scaleX:F2}m (sc.radius: {sc.radius:F3}, lossyScale.x: {scaleX:F3})");
+            }
 
             _remainingLifetime = lifetime > 0 ? lifetime : defaultLifetime;
             _spawnTime = Time.time;
@@ -101,21 +113,18 @@ namespace C9ClutchOperator.Unity
         {
             if (!_isAlive) return;
 
-            // --- Spawn pop (EaseOutBack, 0.22s) with Bright Peripheral Spawn Flare ---
+            // --- Spawn pop (0.22s Bright Peripheral Spawn Flare without scaling collider) ---
             float popDur = 0.22f;
             float elapsed = Time.time - _spawnTime;
             if (_popping)
             {
                 float t = Mathf.Clamp01(elapsed / popDur);
-                float ease = EaseOutBack(t);
-                transform.localScale = Vector3.LerpUnclamped(Vector3.zero, _baseScale, ease);
                 if (_instanceMat != null)
                 {
                     _instanceMat.SetColor(EmissionColor, Color.Lerp(_baseEmission * 2.6f, _baseEmission, t));
                 }
                 if (t >= 1f)
                 {
-                    transform.localScale = _baseScale;
                     if (_instanceMat != null) _instanceMat.SetColor(EmissionColor, _baseEmission);
                     _popping = false;
                 }

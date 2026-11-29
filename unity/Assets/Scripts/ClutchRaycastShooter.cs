@@ -137,6 +137,7 @@ namespace C9ClutchOperator.Unity
             bool hitSomething = Physics.Raycast(ray, out RaycastHit hit, maxRange, shootableMask);
             if (hitSomething)
             {
+                Debug.Log($"Ray hit: {hit.collider.name} layer {hit.collider.gameObject.layer}");
                 targetPoint = hit.point;
                 var target = hit.collider.GetComponentInParent<ITargetable>();
                 if (target != null)
@@ -176,6 +177,10 @@ namespace C9ClutchOperator.Unity
                     // Wall / environment impact spark VFX
                     ClutchWeaponViewmodel.Instance?.SpawnImpact(hit.point, hit.normal);
                 }
+            }
+            else
+            {
+                Debug.Log("Ray hit: NOTHING (miss into void)");
             }
 
             // Miss: red chroma spike + small miss trauma
