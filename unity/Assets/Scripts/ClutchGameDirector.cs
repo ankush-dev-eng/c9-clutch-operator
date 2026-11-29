@@ -372,11 +372,102 @@ namespace C9ClutchOperator.Unity
         #region Phase 1: Reflex
         private IEnumerator ReflexSpawnerRoutine()
         {
+            EnsureSpawnPoints();
+
             while (_currentPhase == GamePhase.ReflexFlick)
             {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(0.7f, 1.3f));
-                SpawnRandomDrone(1.8f);
+                int pattern = UnityEngine.Random.Range(0, 6);
+
+                switch (pattern)
+                {
+                    case 0: // Cross-Flick (Wide Left Flank -> Right Flank)
+                    {
+                        var left = GetSpawnPointByName("SP_LeftFlank") ?? droneSpawnPoints[0];
+                        var right = GetSpawnPointByName("SP_RightFlank") ?? droneSpawnPoints[droneSpawnPoints.Length - 1];
+                        SpawnSpecificDrone(left, 2.0f);
+                        yield return new WaitForSeconds(0.35f);
+                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                        SpawnSpecificDrone(right, 2.0f);
+                        yield return new WaitForSeconds(1.4f);
+                        break;
+                    }
+
+                    case 1: // Double-Tap Catwalk Micro-Adjustment
+                    {
+                        var catL = GetSpawnPointByName("SP_MidCatwalk_Left") ?? droneSpawnPoints[1 % droneSpawnPoints.Length];
+                        var catR = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[2 % droneSpawnPoints.Length];
+                        SpawnSpecificDrone(catL, 1.8f);
+                        yield return new WaitForSeconds(0.28f);
+                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                        SpawnSpecificDrone(catR, 1.8f);
+                        yield return new WaitForSeconds(1.3f);
+                        break;
+                    }
+
+                    case 2: // Flank Sweep (Left -> Mid -> Right)
+                    {
+                        var spA = droneSpawnPoints[0];
+                        var spB = droneSpawnPoints[1 % droneSpawnPoints.Length];
+                        var spC = droneSpawnPoints[droneSpawnPoints.Length - 1];
+                        SpawnSpecificDrone(spA, 2.2f);
+                        yield return new WaitForSeconds(0.40f);
+                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                        SpawnSpecificDrone(spB, 2.0f);
+                        yield return new WaitForSeconds(0.40f);
+                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                        SpawnSpecificDrone(spC, 2.0f);
+                        yield return new WaitForSeconds(1.6f);
+                        break;
+                    }
+
+                    case 3: // High-Low Vertical Snap
+                    {
+                        var lowSp = GetSpawnPointByName("SP_LeftFlank") ?? droneSpawnPoints[0];
+                        var highSp = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[1];
+                        SpawnSpecificDrone(lowSp, 1.9f);
+                        yield return new WaitForSeconds(0.32f);
+                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                        SpawnSpecificDrone(highSp, 1.9f);
+                        yield return new WaitForSeconds(1.3f);
+                        break;
+                    }
+
+                    case 4: // Rapid Speed Target (agile solo target for high multiplier)
+                    {
+                        var fastSp = GetFlickSpawnPoint(Camera.main);
+                        SpawnSpecificDrone(fastSp, 1.35f);
+                        yield return new WaitForSeconds(1.05f);
+                        break;
+                    }
+
+                    default: // Standard Isolated Flick (ensuring >= 14 deg angular offset)
+                    {
+                        SpawnRandomDrone(1.85f);
+                        yield return new WaitForSeconds(UnityEngine.Random.Range(0.85f, 1.25f));
+                        break;
+                    }
+                }
             }
+        }
+
+        private Transform GetSpawnPointByName(string name)
+        {
+            if (droneSpawnPoints == null) return null;
+            return droneSpawnPoints.FirstOrDefault(sp => sp != null && sp.name == name);
+        }
+
+        private void SpawnSpecificDrone(Transform spawnPoint, float lifetime)
+        {
+            if (spawnPoint == null) return;
+            if (_dronePool.Count == 0) return;
+
+            var drone = _dronePool.Dequeue();
+            drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime);
+
+            drone.OnEliminated += HandleDroneEliminated;
+            drone.OnExpired += HandleDroneExpired;
+
+            shooter?.NotifyTargetSpawned(spawnPoint.position, 28f);
         }
         #endregion
 
@@ -384,38 +475,171 @@ namespace C9ClutchOperator.Unity
         private void SetupTacticalScenarios()
         {
             _tacticalScenarios.Clear();
-            _tacticalScenarios.Add(new TacticalCallScenario(
-                "2 Attackers spotted A-Main. Charge dropped at B.",
-                "Rule: Dropped charge far away = Rotate & Secure Site.",
-                new List<TacticalCardOption>
-                {
-                    new("[1] ROTATE B", "Rotate to Secure B", true, "Secures the dropped charge before attackers recover it."),
-                    new("[2] HOLD CROSSFIRE", "Hold A Crossfire", false, "Leaves B-site wide open for recovery."),
-                    new("[3] PUSH SOLO", "Dry Push A-Main", false, "Suicide entry into multiple rifles.")
-                }
-            ));
+            var masterPool = BuildMasterTacticalLibrary();
 
-            _tacticalScenarios.Add(new TacticalCallScenario(
-                "Hostile sniper pinning catwalk. 12 seconds remain.",
-                "Rule: Sniper angle + low clock = Block vision & Cross.",
-                new List<TacticalCardOption>
-                {
-                    new("[1] SMOKE & CROSS", "Deploy Smoke Screen", true, "Blocks sniper sightline and allows safe site entry."),
-                    new("[2] JUMP PEEK", "Dry Jump Peek", false, "Exposes head to sniper pre-aim."),
-                    new("[3] WAIT CORNER", "Wait in Spawn", false, "Runs the match clock down to zero.")
-                }
-            ));
+            // Shuffle the 24-scenario master library using Fisher-Yates
+            for (int i = masterPool.Count - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (masterPool[i], masterPool[j]) = (masterPool[j], masterPool[i]);
+            }
 
-            _tacticalScenarios.Add(new TacticalCallScenario(
-                "Enemy lurker footstep behind while planting.",
-                "Rule: Close flank audio cue = Snap & Win Duel.",
-                new List<TacticalCardOption>
-                {
-                    new("[1] 180 SNAP DUEL", "Snap 180° & Neutralize", true, "Eliminates immediate flank before resuming plant."),
-                    new("[2] KEEP PLANTING", "Ignore & Force Plant", false, "Shot in the back while locked in plant animation."),
-                    new("[3] RUN AWAY", "Abandon Site", false, "Gives up site control and loses round.")
-                }
-            ));
+            // Draw 3 unique randomized scenarios for this match
+            for (int i = 0; i < 3 && i < masterPool.Count; i++)
+            {
+                _tacticalScenarios.Add(masterPool[i]);
+            }
+        }
+
+        private List<TacticalCallScenario> BuildMasterTacticalLibrary()
+        {
+            var pool = new List<TacticalCallScenario>(24);
+
+            pool.Add(CreateScenario("2 Attackers spotted A-Main. Spike dropped at B.", "Rule: Dropped charge far away = Rotate & Secure Site.",
+                new("Rotate to Secure B", true, "Secures the dropped charge before attackers recover it."),
+                new("Hold A Crossfire", false, "Leaves B-site wide open for recovery."),
+                new("Dry Push A-Main", false, "Suicide entry into multiple rifles.")));
+
+            pool.Add(CreateScenario("Hostile Operator pinning catwalk. 12 seconds remain.", "Rule: Sniper angle + low clock = Block vision & Cross.",
+                new("Deploy Smoke Screen", true, "Blocks sniper sightline and allows safe site entry."),
+                new("Dry Jump Peek", false, "Exposes head to sniper pre-aim."),
+                new("Wait in Spawn", false, "Runs the match clock down to zero.")));
+
+            pool.Add(CreateScenario("Enemy lurker footstep behind while planting.", "Rule: Close flank audio cue = Snap & Win Duel.",
+                new("Snap 180° & Neutralize", true, "Eliminates immediate flank before resuming plant."),
+                new("Ignore & Force Plant", false, "Shot in the back while locked in plant animation."),
+                new("Abandon Site", false, "Gives up site control and loses round.")));
+
+            pool.Add(CreateScenario("Defuser taps Spike on A-Site. 1 Enemy holds Heaven.", "Rule: 1v2 defuse sound = Shoulder peek to bait fake.",
+                new("Shoulder Peek Spike", true, "Forces defuser off spike without exposing body to Heaven."),
+                new("Wide Swing Heaven", false, "Exposes your flank to the defuser on site."),
+                new("Run Away to Save", false, "Concedes the round without contesting.")));
+
+            pool.Add(CreateScenario("Opponents are on full eco with Frenzies and Shotguns.", "Rule: Anti-Eco = Hold long distance & deny close duels.",
+                new("Hold Long Distance Sightline", true, "Outranges short-range sidearms with rifle accuracy."),
+                new("Dry Rush Tight Choke", false, "Walks directly into close-quarters shotgun crossfire."),
+                new("Pull Knife for Speed", false, "Caught weaponless against aggressive swarm.")));
+
+            pool.Add(CreateScenario("You won pistol; enemy bought rifles. You hold Spectre.", "Rule: Bonus round = Play off-angle for quick gun upgrade.",
+                new("Play Close Off-Angle", true, "Isolates 1 close fight to steal an enemy rifle."),
+                new("Challenge Long Mid Sniper", false, "SMG damage falloff loses against rifle at 40m."),
+                new("Hide in Spawn All Round", false, "Concedes all map control and traps team.")));
+
+            pool.Add(CreateScenario("Enemy flash grenade bursting through A-Main choke.", "Rule: Incoming flash = Turn 180° to dodge, then re-peek.",
+                new("Turn Away & Re-Peek Choke", true, "Dodges blinding flash and catches rushing enemies."),
+                new("Stare at Flash & Spray", false, "Completely blinded for 2.5 seconds."),
+                new("Sprint Forward Blindly", false, "Runs into crosshairs without vision.")));
+
+            pool.Add(CreateScenario("8 seconds remain on defusal clock. 1 enemy unseen on site.", "Rule: Low clock 1v1 = Half-defuse tap to force enemy peek.",
+                new("Tap Defuse to Bait Peek", true, "Forces hiding defender to reveal position on sound."),
+                new("Search Every Site Corner", false, "Runs the timer down to zero before finding enemy."),
+                new("Save Rifle in Main", false, "Concedes the round with defusable spike.")));
+
+            pool.Add(CreateScenario("Full enemy execution pushing through Omen smoke.", "Rule: Smoke push without flashes = Spray head-height choke.",
+                new("Spray Choke at Head Height", true, "Punishes blind runners through the smoke wall."),
+                new("Walk Backwards Out of Site", false, "Surrenders site for free without firing a shot."),
+                new("Crouch in Center of Smoke", false, "Gets sprayed down blindly by entry duelist.")));
+
+            pool.Add(CreateScenario("You and low-HP teammate hold 2v1 post-plant crossfire.", "Rule: Numbers advantage = Bait teammate contact & trade.",
+                new("Hold Trade Crossfire Angle", true, "Guarantees instant refrag if enemy swings teammate."),
+                new("Peek One-by-One Separately", false, "Gives enemy two separate 1v1 duels."),
+                new("Stack Right Behind Teammate", false, "Colinear angle allows enemy collateral kill.")));
+
+            pool.Add(CreateScenario("Enemy Operator misses initial shot down Mid-Long.", "Rule: Sniper missed = Fast close distance during bolt cycle.",
+                new("Close Distance During Bolt Action", true, "Takes space before sniper can chamber another round."),
+                new("Freeze Stationary in Open", false, "Gives sniper an easy second lined-up shot."),
+                new("Jump Backward Repeatedly", false, "Inaccuracy penalty while airborne.")));
+
+            pool.Add(CreateScenario("Distinct spike planting audio cue inside B-Site smoke.", "Rule: Audio ping in smoke = Spray ping center.",
+                new("Spam Center of Plant Sound", true, "Interrupts or eliminates vulnerable planter."),
+                new("Wait for Smoke to Dissipate", false, "Allows planter to complete spike and get in position."),
+                new("Throw Secondary Weapon Away", false, "Wastes utility and gives away position.")));
+
+            pool.Add(CreateScenario("Enemy Raze activates Showstopper rocket nearby.", "Rule: Explosive ult = Scatter wide to prevent multi-frag.",
+                new("Scatter & Spread Spacing", true, "Limits rocket kill to maximum of 1 player."),
+                new("Group Up in Tight Choke", false, "Allows rocket splash to wipe entire squad."),
+                new("Charge Into Rocket Forward", false, "Guaranteed direct impact death.")));
+
+            pool.Add(CreateScenario("Enemy Lockdown ultimate deployed behind site wall.", "Rule: Lockdown winding up = Fast destroy before detain.",
+                new("Coordinate Push & Destroy Ult", true, "Disables ultimate device before 13s countdown finishes."),
+                new("Stand Inside Detain Radius", false, "Detained for 8 seconds with zero weapons."),
+                new("Discard Weapons on Ground", false, "Leaves team defenseless against rush.")));
+
+            pool.Add(CreateScenario("Holding Sheriff on half-buy against full phantom armor.", "Rule: Sheriff eco = Tight pixel angle for single headshot.",
+                new("Hold Pixel Headshot Angle", true, "Enables instant 1-tap kill against full armor."),
+                new("Body Spray at Long Range", false, "55 damage per body shot loses to rifle TTK."),
+                new("Run and Gun Hipfire", false, "Severe moving inaccuracy spreads bullets wildly.")));
+
+            pool.Add(CreateScenario("Loud footsteps at A-Site, but zero utility cast after 5s.", "Rule: Heavy noise without util = Fake push. Keep B anchor.",
+                new("Keep B Anchor, Probe Mid", true, "Prevents fast rotate trap and detects true execution."),
+                new("All 5 Operators Sprint to A", false, "Leaves B-site wide open for the real spike plant."),
+                new("Abandon Site Control Entirely", false, "Gives up site without enemy presence.")));
+
+            pool.Add(CreateScenario("Spike planted for B-Long. 2 defenders retaking.", "Rule: Plant for Long = Fall back to Long with line of sight.",
+                new("Play B-Long Line of Sight", true, "Protects spike from afar with defuse denial."),
+                new("Crouch Directly on Spike", false, "Exposed to all retake angles simultaneously."),
+                new("Push Alone Into Enemy Spawn", false, "Throws post-plant positional advantage.")));
+
+            pool.Add(CreateScenario("Enemy Sova Recon Dart embeds in wall beside your cover.", "Rule: Recon arrow spotted = Shoot dart before first pulse.",
+                new("Destroy Dart on Wall Instantly", true, "Prevents enemy team from seeing your outline through walls."),
+                new("Sprint Across Open Courtyard", false, "Reveals exact sprint path and destination."),
+                new("Stare at Dart While Pinging", false, "Wallbanged through cover by enemy rifles.")));
+
+            pool.Add(CreateScenario("Teammate picked off Mid early. Enemies have mid control.", "Rule: Mid lost = Close side doors and fortify site splits.",
+                new("Lock Down Site Chokepoints", true, "Prevents enemy pincer attack from mid flank."),
+                new("Solo Sprint Into Mid Revenge", false, "Feeds second consecutive kill to waiting crosshair."),
+                new("Stand Idle in Spawn", false, "Allows enemy to take complete map control.")));
+
+            pool.Add(CreateScenario("Defusing spike with 7s left. Enemy incendiary incoming in 2s.", "Rule: Molly incoming = Half defuse first, then step off.",
+                new("Half-Stick Defuse to 50%", true, "Secures half checkpoint before fire forces you off."),
+                new("Abandon Spike Immediately", false, "Loses all defuse progress with no time to restart."),
+                new("Burn to Death in Molly", false, "Dies without securing the defusal.")));
+
+            pool.Add(CreateScenario("Team bought Stingers. Enemy holding long Operator angles.", "Rule: Close-range SMG buy = Flash and flood tight choke.",
+                new("Flash & Swarm Tight Choke", true, "Forces close-quarters fights where SMGs outfire rifles."),
+                new("Take 50-Meter Sniper Duels", false, "Stinger spread cannot contest rifles at 50 meters."),
+                new("Camp in Spawn Corner", false, "Runs down match timer without contesting round.")));
+
+            pool.Add(CreateScenario("Breach Fault Line seismic charge charging under your feet.", "Rule: Stun telegraph on floor = Step 2 meters sideways.",
+                new("Sidestep Out of Stun Zone", true, "Avoids rate-of-fire and movement speed debuff."),
+                new("Crouch in Place & Reload", false, "Hit by full concussion and dazed for 3 seconds."),
+                new("Sprint Forward in Center", false, "Remains inside concussive path.")));
+
+            pool.Add(CreateScenario("Spotted enemy tripwire across main chokepoint.", "Rule: Trap wire in path = Shoot anchor base before entry.",
+                new("Shoot Anchor Base to Clear Wire", true, "Cleanses chokepoint without alerting enemy radar."),
+                new("Walk Directly Through Wire", false, "Tethered, revealed, and stunned for easy wallbang."),
+                new("Turn Around and Retreat", false, "Stalls execution and wastes team smokes.")));
+
+            pool.Add(CreateScenario("Round 25 Overtime (12-12). Defenders on site.", "Rule: Match point overtime = Play retake setup with high utility.",
+                new("Hold Coordinated Retake Setup", true, "Maximizes utility combinations to retake site as a unit."),
+                new("5-Man Dry Rush Enemy Spawn", false, "Flips a coin on aim duels instead of tactical structure."),
+                new("Save Credits for Next Half", false, "There is no next round! It is sudden death!")));
+
+            return pool;
+        }
+
+        private static TacticalCallScenario CreateScenario(string situation, string ruleTip,
+            (string Title, bool IsOptimal, string Rationale) optA,
+            (string Title, bool IsOptimal, string Rationale) optB,
+            (string Title, bool IsOptimal, string Rationale) optC)
+        {
+            var rawList = new List<(string Title, bool IsOptimal, string Rationale)> { optA, optB, optC };
+
+            // Fisher-Yates shuffle options so optimal answer is randomly distributed across keys [1], [2], [3]
+            for (int i = rawList.Count - 1; i > 0; i--)
+            {
+                int j = UnityEngine.Random.Range(0, i + 1);
+                (rawList[i], rawList[j]) = (rawList[j], rawList[i]);
+            }
+
+            var keyedOptions = new List<TacticalCardOption>(3);
+            for (int i = 0; i < 3; i++)
+            {
+                string key = $"[{i + 1}] {rawList[i].Title.ToUpper()}";
+                keyedOptions.Add(new TacticalCardOption(key, rawList[i].Title, rawList[i].IsOptimal, rawList[i].Rationale));
+            }
+
+            return new TacticalCallScenario(situation, ruleTip, keyedOptions);
         }
 
         private void UpdateTacticalPhase()
@@ -583,16 +807,29 @@ namespace C9ClutchOperator.Unity
 
         private IEnumerator ClutchPeekerRoutine()
         {
+            // Initial 1.5s setup window before first hostile duel
+            yield return new WaitForSeconds(1.5f);
+
             while (_currentPhase == GamePhase.ClutchDefuse && !_defuseSuccess)
             {
-                yield return new WaitForSeconds(UnityEngine.Random.Range(2.2f, 3.6f));
+                // Dynamic threat escalation based on defusal progress
+                float delay = _defuseProgress > 0.65f
+                    ? UnityEngine.Random.Range(1.8f, 2.5f)
+                    : UnityEngine.Random.Range(2.4f, 3.6f);
+
+                yield return new WaitForSeconds(delay);
                 if (_currentPhase != GamePhase.ClutchDefuse || _defuseSuccess) yield break;
 
-                SpawnPeekerDrone(1.6f);
+                float lockDuration = _defuseProgress > 0.65f
+                    ? UnityEngine.Random.Range(0.85f, 1.05f)
+                    : UnityEngine.Random.Range(1.10f, 1.35f);
+
+                float lifetime = lockDuration + 0.4f;
+                SpawnPeekerDrone(lifetime, lockDuration);
             }
         }
 
-        private void SpawnPeekerDrone(float lifetime)
+        private void SpawnPeekerDrone(float lifetime, float lockDuration = 0.95f)
         {
             var spawnPoint = GetFlickSpawnPoint(Camera.main);
             if (spawnPoint == null) return;
@@ -601,7 +838,7 @@ namespace C9ClutchOperator.Unity
             var drone = _dronePool.Dequeue();
             _activePeeker = drone;
 
-            drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime, asPeeker: true);
+            drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime, asPeeker: true, lockOnDuration: lockDuration);
 
             drone.OnEliminated += HandleDroneEliminated;
             drone.OnExpired += HandleDroneExpired;

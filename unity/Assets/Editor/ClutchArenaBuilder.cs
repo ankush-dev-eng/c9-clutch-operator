@@ -309,22 +309,22 @@ namespace C9ClutchOperator.Editor
             {
                 dronePrefabGo = Object.Instantiate(kenneyDroneMesh);
                 dronePrefabGo.name = "TargetDrone_Prototype";
-                // Kenney speeder bounds are ~20m; scaled to 0.12 gives realistic 2.4m combat drone
-                dronePrefabGo.transform.localScale = new Vector3(0.12f, 0.12f, 0.12f);
+                // Kenney speeder bounds are ~20m; scaled to 0.20 gives bold 4.0m combat drone with high visibility
+                dronePrefabGo.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
                 RemapKenneyMaterials(dronePrefabGo, wallPbrMat, threatRedMat, darkCoreMat, threatRedMat);
 
                 var col = dronePrefabGo.GetComponent<Collider>();
                 if (col == null)
                 {
                     var sc = dronePrefabGo.AddComponent<SphereCollider>();
-                    sc.radius = 10f; // in local space (10 * 0.12 = 1.2m world hit sphere)
+                    sc.radius = 10f; // in local space (10 * 0.20 = 2.0m world hit sphere)
                 }
             }
             else
             {
                 dronePrefabGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 dronePrefabGo.name = "TargetDrone_Prototype";
-                dronePrefabGo.transform.localScale = new Vector3(1.2f, 1.2f, 1.2f);
+                dronePrefabGo.transform.localScale = new Vector3(2.0f, 2.0f, 2.0f);
                 dronePrefabGo.GetComponent<Renderer>().sharedMaterial = threatRedMat;
             }
 

@@ -60,10 +60,10 @@ namespace C9ClutchOperator.Unity
             var viewmodel = GetComponent<ClutchWeaponViewmodel>();
             if (viewmodel == null) gameObject.AddComponent<ClutchWeaponViewmodel>();
 
-            // Generate procedural audio clips so sounds work immediately without external files
-            _proceduralFireSfx = CreateProceduralAudio(440, 0.07f, true);  // Punchy laser pop
-            _proceduralHitSfx = CreateProceduralAudio(880, 0.12f, false);  // High-pitch ping
-            _proceduralMissSfx = CreateProceduralAudio(180, 0.08f, true);  // Low bass thud
+            // Generate multi-layered procedural audio clips so sounds have full body, punch, and clarity without external files
+            _proceduralFireSfx = CreateLayeredGunshot();
+            _proceduralHitSfx = CreateLayeredHitChime();
+            _proceduralMissSfx = CreateLayeredMissThud();
 
             SetupTracer();
 
@@ -227,9 +227,10 @@ namespace C9ClutchOperator.Unity
             _tracer.enabled = false;
         }
 
-        private static AudioClip CreateProceduralAudio(int frequency, float duration, bool isNoiseDecay)
+        private static AudioClip CreateLayeredGunshot()
         {
             int sampleRate = 44100;
+            float duration = 0.14f;
             int sampleCount = (int)(sampleRate * duration);
             float[] samples = new float[sampleCount];
 
@@ -237,21 +238,80 @@ namespace C9ClutchOperator.Unity
             {
                 float t = (float)i / sampleRate;
                 float progress = (float)i / sampleCount;
-                float decay = Mathf.Exp(-progress * (isNoiseDecay ? 14f : 8f));
 
-                float wave = Mathf.Sin(2f * Mathf.PI * frequency * t);
-                if (isNoiseDecay)
-                {
-                    float noise = (UnityEngine.Random.value * 2f - 1f) * 0.5f;
-                    samples[i] = (wave * 0.5f + noise) * decay;
-                }
-                else
-                {
-                    samples[i] = wave * decay;
-                }
+                // Layer 1: Sub Bass Body (68Hz down to 42Hz pitch drop)
+                float subFreq = Mathf.Lerp(68f, 42f, progress);
+                float subWave = Mathf.Sin(2f * Mathf.PI * subFreq * t);
+                float subDecay = Mathf.Exp(-progress * 12f);
+                float subLayer = subWave * subDecay * 0.65f;
+
+                // Layer 2: Mechanical Crack Transient (first 25ms)
+                float crackNoise = (UnityEngine.Random.value * 2f - 1f);
+                float crackFreq = Mathf.Lerp(1800f, 600f, Mathf.Clamp01(t / 0.035f));
+                float crackTone = Mathf.Sin(2f * Mathf.PI * crackFreq * t);
+                float crackDecay = Mathf.Exp(-progress * 28f);
+                float crackLayer = (crackNoise * 0.6f + crackTone * 0.4f) * crackDecay * 0.75f;
+
+                // Layer 3: Cyber Laser Punch (harmonic overtone)
+                float laserFreq = Mathf.Lerp(880f, 220f, progress);
+                float laserTone = Mathf.Sin(2f * Mathf.PI * laserFreq * t);
+                float laserDecay = Mathf.Exp(-progress * 18f);
+                float laserLayer = laserTone * laserDecay * 0.4f;
+
+                samples[i] = Mathf.Clamp(subLayer + crackLayer + laserLayer, -1f, 1f);
             }
 
-            AudioClip clip = AudioClip.Create("ProceduralSfx", sampleCount, 1, sampleRate, false);
+            AudioClip clip = AudioClip.Create("Gunshot_Layered", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateLayeredHitChime()
+        {
+            int sampleRate = 44100;
+            float duration = 0.20f;
+            int sampleCount = (int)(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+            float f0 = 987.77f; // B5
+            float f1 = 1975.53f; // B6 (Octave)
+            float f2 = 2637.02f; // E7 (Fifth overtone)
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = (float)i / sampleCount;
+                float decay = Mathf.Exp(-progress * 10f);
+
+                float tone = Mathf.Sin(2f * Mathf.PI * f0 * t) * 0.55f
+                           + Mathf.Sin(2f * Mathf.PI * f1 * t) * 0.35f
+                           + Mathf.Sin(2f * Mathf.PI * f2 * t) * 0.15f;
+
+                samples[i] = Mathf.Clamp(tone * decay, -1f, 1f);
+            }
+
+            AudioClip clip = AudioClip.Create("HitChime_Layered", sampleCount, 1, sampleRate, false);
+            clip.SetData(samples, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateLayeredMissThud()
+        {
+            int sampleRate = 44100;
+            float duration = 0.12f;
+            int sampleCount = (int)(sampleRate * duration);
+            float[] samples = new float[sampleCount];
+
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float t = (float)i / sampleRate;
+                float progress = (float)i / sampleCount;
+                float decay = Mathf.Exp(-progress * 16f);
+                float sub = Mathf.Sin(2f * Mathf.PI * 95f * t) * 0.7f;
+                float noise = (UnityEngine.Random.value * 2f - 1f) * 0.3f;
+                samples[i] = (sub + noise) * decay;
+            }
+
+            AudioClip clip = AudioClip.Create("MissThud_Layered", sampleCount, 1, sampleRate, false);
             clip.SetData(samples, 0);
             return clip;
         }

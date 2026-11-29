@@ -67,7 +67,7 @@ namespace C9ClutchOperator.Unity
             }
         }
 
-        public void Spawn(Vector3 position, Quaternion rotation, float lifetime = 2.0f, bool asPeeker = false)
+        public void Spawn(Vector3 position, Quaternion rotation, float lifetime = 2.0f, bool asPeeker = false, float lockOnDuration = 0.95f)
         {
             transform.position = position;
             _spawnPosition = position;
@@ -81,6 +81,7 @@ namespace C9ClutchOperator.Unity
             _popping = true;
             _isPeeker = asPeeker;
             _hasPeekerFired = false;
+            peekerLockOnDuration = Mathf.Max(0.5f, lockOnDuration);
             gameObject.SetActive(true);
         }
 
@@ -110,6 +111,15 @@ namespace C9ClutchOperator.Unity
             // --- Peeker Threat Lock-On Telegraph & Fire ---
             if (_isPeeker && !_hasPeekerFired)
             {
+                if (Camera.main != null)
+                {
+                    Vector3 lookDir = Camera.main.transform.position - transform.position;
+                    if (lookDir.sqrMagnitude > 0.01f)
+                    {
+                        transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(lookDir), Time.deltaTime * 12f);
+                    }
+                }
+
                 float lockProgress = PeekerLockOnProgress;
                 // As lock-on approaches 1.0, pulse emissive from red to blinding threat yellow/white
                 if (_instanceMat != null)
