@@ -85,6 +85,7 @@ namespace C9ClutchOperator.Unity
         private float _matchTimer = 60f;
         private float _lastInputTime;
         private Coroutine _spawnRoutine;
+        private int _phase1HitsCount = 0;
 
         // Toast Feedback
         private string _lastToast = "";
@@ -311,6 +312,7 @@ namespace C9ClutchOperator.Unity
             _defuseSuccess = false;
             _currentTacticalIndex = 0;
             _lastInputTime = Time.time;
+            _phase1HitsCount = 0;
             _tick25Passed = false;
             _tick50Passed = false;
             _tick75Passed = false;
@@ -319,7 +321,7 @@ namespace C9ClutchOperator.Unity
 
             TransitionToPhase(GamePhase.ReflexFlick);
             Debug.Log("<color=#00A3E0><b>[MATCH START]</b> 60s Clutch Protocol Live!</color>");
-            SpawnRandomDrone(2.2f);
+            SpawnRandomDrone(3.8f);
         }
 
         private void TransitionToPhase(GamePhase nextPhase)
@@ -404,75 +406,74 @@ namespace C9ClutchOperator.Unity
 
             while (_currentPhase == GamePhase.ReflexFlick)
             {
-                int pattern = UnityEngine.Random.Range(0, 6);
-
-                switch (pattern)
+                // Stage 1 (Hits 0 - 4): Warmup & Calibration -> Spawn strictly within focal cone (12-16 degrees), 3.8s lifetime
+                if (_phase1HitsCount < 5)
                 {
-                    case 0: // Cross-Flick (Wide Left Flank -> Right Flank)
+                    var centerSPs = new[]
                     {
-                        var left = GetSpawnPointByName("SP_LeftFlank") ?? droneSpawnPoints[0];
-                        var right = GetSpawnPointByName("SP_RightFlank") ?? droneSpawnPoints[droneSpawnPoints.Length - 1];
-                        SpawnSpecificDrone(left, 2.0f);
-                        yield return new WaitForSeconds(0.35f);
-                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
-                        SpawnSpecificDrone(right, 2.0f);
-                        yield return new WaitForSeconds(1.4f);
-                        break;
+                        GetSpawnPointByName("SP_Center_Low") ?? droneSpawnPoints[0],
+                        GetSpawnPointByName("SP_Center_Left") ?? droneSpawnPoints[1 % droneSpawnPoints.Length],
+                        GetSpawnPointByName("SP_Center_Right") ?? droneSpawnPoints[2 % droneSpawnPoints.Length],
+                        GetSpawnPointByName("SP_Center_High") ?? droneSpawnPoints[3 % droneSpawnPoints.Length]
+                    };
+                    var sp = centerSPs[UnityEngine.Random.Range(0, centerSPs.Length)];
+                    SpawnSpecificDrone(sp, 3.8f);
+                    yield return new WaitForSeconds(1.8f);
+                }
+                // Stage 2 (Hits 5 - 9): Intermediate Pacing -> Center + Catwalk lanes, 2.8s lifetime
+                else if (_phase1HitsCount < 10)
+                {
+                    int pat = UnityEngine.Random.Range(0, 3);
+                    if (pat == 0)
+                    {
+                        var sp = GetSpawnPointByName("SP_Center_Right") ?? droneSpawnPoints[2 % droneSpawnPoints.Length];
+                        SpawnSpecificDrone(sp, 2.8f);
                     }
-
-                    case 1: // Double-Tap Catwalk Micro-Adjustment
+                    else if (pat == 1)
                     {
-                        var catL = GetSpawnPointByName("SP_MidCatwalk_Left") ?? droneSpawnPoints[1 % droneSpawnPoints.Length];
-                        var catR = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[2 % droneSpawnPoints.Length];
-                        SpawnSpecificDrone(catL, 1.8f);
-                        yield return new WaitForSeconds(0.28f);
-                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
-                        SpawnSpecificDrone(catR, 1.8f);
-                        yield return new WaitForSeconds(1.3f);
-                        break;
+                        var catL = GetSpawnPointByName("SP_MidCatwalk_Left") ?? droneSpawnPoints[4 % droneSpawnPoints.Length];
+                        SpawnSpecificDrone(catL, 2.8f);
                     }
-
-                    case 2: // Flank Sweep (Left -> Mid -> Right)
+                    else
                     {
-                        var spA = droneSpawnPoints[0];
-                        var spB = droneSpawnPoints[1 % droneSpawnPoints.Length];
-                        var spC = droneSpawnPoints[droneSpawnPoints.Length - 1];
-                        SpawnSpecificDrone(spA, 2.2f);
-                        yield return new WaitForSeconds(0.40f);
-                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
-                        SpawnSpecificDrone(spB, 2.0f);
-                        yield return new WaitForSeconds(0.40f);
-                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
-                        SpawnSpecificDrone(spC, 2.0f);
-                        yield return new WaitForSeconds(1.6f);
-                        break;
+                        var catR = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[5 % droneSpawnPoints.Length];
+                        SpawnSpecificDrone(catR, 2.8f);
                     }
-
-                    case 3: // High-Low Vertical Snap
+                    yield return new WaitForSeconds(1.5f);
+                }
+                // Stage 3 (Hits 10+): Flow State & Multiplier Scaling -> Full arena including flank sweeps
+                else
+                {
+                    int pattern = UnityEngine.Random.Range(0, 3);
+                    switch (pattern)
                     {
-                        var lowSp = GetSpawnPointByName("SP_LeftFlank") ?? droneSpawnPoints[0];
-                        var highSp = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[1];
-                        SpawnSpecificDrone(lowSp, 1.9f);
-                        yield return new WaitForSeconds(0.32f);
-                        if (_currentPhase != GamePhase.ReflexFlick) yield break;
-                        SpawnSpecificDrone(highSp, 1.9f);
-                        yield return new WaitForSeconds(1.3f);
-                        break;
-                    }
-
-                    case 4: // Rapid Speed Target (agile solo target for high multiplier)
-                    {
-                        var fastSp = GetFlickSpawnPoint(Camera.main);
-                        SpawnSpecificDrone(fastSp, 1.35f);
-                        yield return new WaitForSeconds(1.05f);
-                        break;
-                    }
-
-                    default: // Standard Isolated Flick (ensuring >= 14 deg angular offset)
-                    {
-                        SpawnRandomDrone(1.85f);
-                        yield return new WaitForSeconds(UnityEngine.Random.Range(0.85f, 1.25f));
-                        break;
+                        case 0: // Catwalk Double Tap
+                        {
+                            var catL = GetSpawnPointByName("SP_MidCatwalk_Left") ?? droneSpawnPoints[4 % droneSpawnPoints.Length];
+                            var catR = GetSpawnPointByName("SP_MidCatwalk_Right") ?? droneSpawnPoints[5 % droneSpawnPoints.Length];
+                            SpawnSpecificDrone(catL, 2.2f);
+                            yield return new WaitForSeconds(0.40f);
+                            if (_currentPhase != GamePhase.ReflexFlick) yield break;
+                            SpawnSpecificDrone(catR, 2.2f);
+                            yield return new WaitForSeconds(1.4f);
+                            break;
+                        }
+                        case 1: // Flank Transition
+                        {
+                            var flank = UnityEngine.Random.value > 0.5f 
+                                ? (GetSpawnPointByName("SP_LeftFlank") ?? droneSpawnPoints[6 % droneSpawnPoints.Length])
+                                : (GetSpawnPointByName("SP_RightFlank") ?? droneSpawnPoints[7 % droneSpawnPoints.Length]);
+                            SpawnSpecificDrone(flank, 2.0f);
+                            yield return new WaitForSeconds(1.2f);
+                            break;
+                        }
+                        default:
+                        {
+                            var fastSp = GetFlickSpawnPoint(Camera.main);
+                            SpawnSpecificDrone(fastSp, 2.0f);
+                            yield return new WaitForSeconds(1.1f);
+                            break;
+                        }
                     }
                 }
             }
@@ -603,7 +604,7 @@ namespace C9ClutchOperator.Unity
                 new("All 5 Players Sprint to A", false, "Leaves B-site wide open for real objective."),
                 new("Abandon Site Entirely", false, "Gives up site without enemy presence.")));
 
-            pool.Add(CreateScenario("Core armed in open view of the long alley. Defenders retaking.", "Rule: Core in open view = Fall back to alley and guard from distance.",
+            pool.Add(CreateScenario("Core armed in open view of the long alley. Hostile squad retaking.", "Rule: Core in open view = Fall back to alley and guard from distance.",
                 new("Guard Alley Sightline", true, "Protects core from afar with line of sight denial."),
                 new("Crouch Directly on Core", false, "Exposed to all retake angles simultaneously."),
                 new("Push Alone Into Enemy Base", false, "Throws post-plant positional advantage.")));
@@ -638,10 +639,10 @@ namespace C9ClutchOperator.Unity
                 new("Walk Directly Through Laser", false, "Revealed and stunned for easy wallbang."),
                 new("Turn Around and Give Up", false, "Stalls execution and wastes team smoke cover.")));
 
-            pool.Add(CreateScenario("Round 25 Sudden Death Overtime (12-12). Defenders on site.", "Rule: Match point overtime = Group up and execute coordinated retake.",
-                new("Execute Group Retake Setup", true, "Maximizes utility combinations to retake site as a unit."),
-                new("Solo Dry Rush Enemy Base", false, "Flips a coin on aim duels instead of tactical structure."),
-                new("Save Gear for Next Half", false, "There is no next round! It is sudden death!")));
+            pool.Add(CreateScenario("Tiebreak Match Point Decider. Hostiles entrenched on site.", "Rule: Match point decider = Group up and execute coordinated retake.",
+                new("Execute Coordinated Retake", true, "Maximizes team sync to break entrenched defense."),
+                new("Solo Dry Push Enemy Choke", false, "Flips a coin on aim duels instead of structured teamplay."),
+                new("Save Gear for Later", false, "Deciding round! Saving gear guarantees a loss!")));
 
             return pool;
         }
@@ -710,9 +711,8 @@ namespace C9ClutchOperator.Unity
                 var choice = scenario.Options[optionIndex];
                 if (choice.IsOptimal)
                 {
-                    int delta = (int)(800 * _scoringEngine.StreakMultiplier);
-                    _scoringEngine.RegisterHit(1.0, 220.0);
-                    _lastToast = $"✔ OPTIMAL CALL! (+{delta})";
+                    int points = _scoringEngine.RegisterBonusPoints(800, $"Optimal call: {choice.Title}");
+                    _lastToast = $"✔ OPTIMAL CALL! (+{points})";
                     _lastToastTime = Time.time;
                     _lastToastIsHit = true;
                 }
@@ -799,8 +799,7 @@ namespace C9ClutchOperator.Unity
                 {
                     _defuseProgress = 1.0f;
                     _defuseSuccess = true;
-                    int victoryBonus = 3500;
-                    _scoringEngine.RegisterHit(1.0, 180.0);
+                    int victoryBonus = _scoringEngine.RegisterBonusPoints(3500, "Clutch Defuse Victory");
                     _lastToast = $"🏆 CLUTCH DEFUSE SUCCESS! (+{victoryBonus})";
                     _lastToastTime = Time.time;
                     _lastToastIsHit = true;
@@ -909,9 +908,21 @@ namespace C9ClutchOperator.Unity
             Vector3 camPos = cam.transform.position;
             Vector3 camFwd = cam.transform.forward;
 
-            // Filter points that require an actual flick (angular offset >= 14 degrees)
+            // Early calibration wave: spawn directly in primary focal vision (<= 18 degrees)
+            if (_phase1HitsCount < 5)
+            {
+                var focalPoints = droneSpawnPoints
+                    .Where(sp => sp != null && Vector3.Angle(camFwd, sp.position - camPos) <= 18f)
+                    .ToList();
+                if (focalPoints.Count > 0)
+                {
+                    return focalPoints[UnityEngine.Random.Range(0, focalPoints.Count)];
+                }
+            }
+
+            // Intermediate & advanced waves: require intentional flick (>= 12 degrees)
             var validPoints = droneSpawnPoints
-                .Where(sp => sp != null && Vector3.Angle(camFwd, sp.position - camPos) >= 14f)
+                .Where(sp => sp != null && Vector3.Angle(camFwd, sp.position - camPos) >= 12f)
                 .ToList();
 
             if (validPoints.Count > 0)
@@ -944,6 +955,7 @@ namespace C9ClutchOperator.Unity
             drone.OnPeekerFired -= HandlePeekerFired;
             if (drone == _activePeeker) _activePeeker = null;
             _dronePool.Enqueue(drone);
+            _phase1HitsCount++;
 
             double accuracy = reactionMs < 250 ? 1.0 : (reactionMs < 400 ? 0.8 : 0.6);
             int delta = _scoringEngine.RegisterHit(accuracy, reactionMs);
@@ -1031,13 +1043,17 @@ namespace C9ClutchOperator.Unity
         {
             if (droneSpawnPoints == null || droneSpawnPoints.Length == 0)
             {
-                droneSpawnPoints = new Transform[4];
+                droneSpawnPoints = new Transform[8];
                 var spRoot = new GameObject("Runtime_SpawnPoints").transform;
                 spRoot.parent = transform;
-                droneSpawnPoints[0] = CreateSP("SP_Left", new Vector3(-6f, 3.2f, 4.5f), spRoot);
-                droneSpawnPoints[1] = CreateSP("SP_CatwalkL", new Vector3(-3.5f, 5.8f, 15f), spRoot);
-                droneSpawnPoints[2] = CreateSP("SP_CatwalkR", new Vector3(3.5f, 5.8f, 15f), spRoot);
-                droneSpawnPoints[3] = CreateSP("SP_Right", new Vector3(6f, 3.2f, 5.5f), spRoot);
+                droneSpawnPoints[0] = CreateSP("SP_Center_Low", new Vector3(0.0f, 2.8f, 9.5f), spRoot);
+                droneSpawnPoints[1] = CreateSP("SP_Center_Left", new Vector3(-1.8f, 3.4f, 10.5f), spRoot);
+                droneSpawnPoints[2] = CreateSP("SP_Center_Right", new Vector3(1.8f, 3.4f, 10.5f), spRoot);
+                droneSpawnPoints[3] = CreateSP("SP_Center_High", new Vector3(0.0f, 4.4f, 12.0f), spRoot);
+                droneSpawnPoints[4] = CreateSP("SP_MidCatwalk_Left", new Vector3(-3.5f, 5.8f, 15.5f), spRoot);
+                droneSpawnPoints[5] = CreateSP("SP_MidCatwalk_Right", new Vector3(3.5f, 5.8f, 15.5f), spRoot);
+                droneSpawnPoints[6] = CreateSP("SP_LeftFlank", new Vector3(-5.8f, 3.6f, 7.5f), spRoot);
+                droneSpawnPoints[7] = CreateSP("SP_RightFlank", new Vector3(5.8f, 3.6f, 7.5f), spRoot);
             }
         }
 
@@ -1208,8 +1224,27 @@ namespace C9ClutchOperator.Unity
             GUI.color = new Color(0f, 0.95f, 1f, 0.85f);
             GUI.DrawTexture(new Rect(670, 18, 580, 3), Texture2D.whiteTexture);
 
-            string phaseName = _currentPhase == GamePhase.ReflexFlick ? "PHASE 1/3: REFLEX FLICK" :
-                              (_currentPhase == GamePhase.TacticalCall ? "PHASE 2/3: TACTICAL CALL" : "PHASE 3/3: CLUTCH DEFUSE");
+            float phaseTime;
+            string phaseName;
+            switch (_currentPhase)
+            {
+                case GamePhase.ReflexFlick:
+                    phaseTime = Mathf.Max(0f, _matchTimer - 35f);
+                    phaseName = "PHASE 1/3: REFLEX FLICK";
+                    break;
+                case GamePhase.TacticalCall:
+                    phaseTime = Mathf.Max(0f, _matchTimer - 20f);
+                    phaseName = "PHASE 2/3: TACTICAL CALL";
+                    break;
+                case GamePhase.ClutchDefuse:
+                    phaseTime = Mathf.Max(0f, _matchTimer);
+                    phaseName = "PHASE 3/3: CLUTCH DEFUSE";
+                    break;
+                default:
+                    phaseTime = _matchTimer;
+                    phaseName = "ESPORTS CLUTCH ARENA";
+                    break;
+            }
 
             var centerPhaseStyle = new GUIStyle(GUI.skin.label)
             {
@@ -1222,12 +1257,12 @@ namespace C9ClutchOperator.Unity
 
             var centerTimerStyle = new GUIStyle(GUI.skin.label)
             {
-                fontSize = 38,
+                fontSize = 30,
                 fontStyle = FontStyle.Bold,
                 alignment = TextAnchor.MiddleCenter
             };
             GUI.color = _matchTimer <= 10f ? new Color(1f, 0.25f, 0.35f) : new Color(0f, 0.95f, 1.0f);
-            GUI.Label(new Rect(670, 60, 580, 50), $"STAGE TIME: {_matchTimer:F1}s", centerTimerStyle);
+            GUI.Label(new Rect(670, 60, 580, 50), $"PHASE TIME: {phaseTime:F1}s  [MATCH: {_matchTimer:F1}s]", centerTimerStyle);
 
             // Top-Right HUD: Streak Multiplier Badge Panel (2x Larger Broadcast Scale)
             GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.92f);
@@ -1513,40 +1548,55 @@ namespace C9ClutchOperator.Unity
         private void RenderTacticalCallOverlay()
         {
             var scenario = _tacticalScenarios[_currentTacticalIndex];
-            float cardWidth = 360f;
-            float cardHeight = 150f;
-            float totalWidth = cardWidth * 3 + 60f;
-            float startX = (1920f - totalWidth) * 0.5f;
-            float cardY = 580f;
 
-            // Scenario Situation Header
-            GUI.color = Color.white;
-            var titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(0, cardY - 95, 1920, 36), $"TACTICAL IGL CALL #{_currentTacticalIndex + 1}: {scenario.Situation}", titleStyle);
+            // 1. Briefing Banner (Positioned high up at Y = 135, completely clear of crosshair)
+            float bannerW = 1420f;
+            float bannerH = 125f;
+            float bannerX = (1920f - bannerW) * 0.5f;
+            float bannerY = 135f;
 
-            // Coach Tactical Rule Tip
+            GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.95f);
+            GUI.DrawTexture(new Rect(bannerX, bannerY, bannerW, bannerH), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.95f, 1f, 0.9f);
+            GUI.DrawTexture(new Rect(bannerX, bannerY, bannerW, 3), Texture2D.whiteTexture);
+
+            var titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 23, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter, wordWrap = true };
+            GUI.color = new Color(0f, 0.95f, 1f);
+            GUI.Label(new Rect(bannerX + 20, bannerY + 10, bannerW - 40, 32), $"TACTICAL IGL CALL #{_currentTacticalIndex + 1}: {scenario.Situation}", titleStyle);
+
+            var tipStyle = new GUIStyle(GUI.skin.label) { fontSize = 17, fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
             GUI.color = new Color(1f, 0.85f, 0.2f);
-            var tipStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(0, cardY - 58, 1920, 28), scenario.RuleTip, tipStyle);
+            GUI.Label(new Rect(bannerX + 20, bannerY + 46, bannerW - 40, 26), scenario.RuleTip, tipStyle);
 
-            // Fuse Bar
-            GUI.color = new Color(0.08f, 0.12f, 0.20f, 0.85f);
-            GUI.DrawTexture(new Rect(startX, cardY - 20, totalWidth, 8), Texture2D.whiteTexture);
-            GUI.color = _tacticalFuseTimer > 1.2f ? new Color(0f, 0.95f, 1f) : new Color(1f, 0.2f, 0.3f);
-            GUI.DrawTexture(new Rect(startX, cardY - 20, totalWidth * Mathf.Clamp01(_tacticalFuseTimer / 4.0f), 8), Texture2D.whiteTexture);
+            // Fuse countdown bar inside the banner
+            float fuseW = bannerW - 60f;
+            GUI.color = new Color(0.12f, 0.18f, 0.28f, 0.9f);
+            GUI.DrawTexture(new Rect(bannerX + 30, bannerY + 80, fuseW, 8), Texture2D.whiteTexture);
+            GUI.color = _tacticalFuseTimer > 1.2f ? new Color(0f, 0.95f, 1f) : new Color(1f, 0.2f, 0.35f);
+            GUI.DrawTexture(new Rect(bannerX + 30, bannerY + 80, fuseW * Mathf.Clamp01(_tacticalFuseTimer / 4.0f), 8), Texture2D.whiteTexture);
 
-            // 3 Spatially Mapped Cards: [1] Rotate (Left), [2] Hold (Center), [3] Push (Right)
+            var fuseLabelStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            GUI.color = new Color(0.7f, 0.8f, 0.95f);
+            GUI.Label(new Rect(bannerX, bannerY + 92, bannerW, 20), $"TIME TO DECIDE: {_tacticalFuseTimer:F1}s  (Press 1, 2, or 3)", fuseLabelStyle);
+
+            // 2. Three High-Contrast Choice Cards (Positioned at Y = 620, safely BELOW crosshair at Y = 540)
+            float cardW = 440f;
+            float cardH = 150f;
+            float totalCardsW = cardW * 3 + 50f;
+            float cardsStartX = (1920f - totalCardsW) * 0.5f;
+            float cardsY = 620f;
+
             for (int i = 0; i < scenario.Options.Count; i++)
             {
                 var opt = scenario.Options[i];
-                Rect cardRect = new Rect(startX + i * (cardWidth + 30f), cardY, cardWidth, cardHeight);
+                Rect cardRect = new Rect(cardsStartX + i * (cardW + 25f), cardsY, cardW, cardH);
 
                 // Card background
-                GUI.color = new Color(0.05f, 0.08f, 0.14f, 0.92f);
+                GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.96f);
                 GUI.DrawTexture(cardRect, Texture2D.whiteTexture);
 
-                // Card Cyan Border
-                GUI.color = new Color(0f, 0.95f, 1f, 0.8f);
+                // Card border
+                GUI.color = new Color(0f, 0.95f, 1f, 0.9f);
                 GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, cardRect.width, 2), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(cardRect.x, cardRect.y + cardRect.height - 2, cardRect.width, 2), Texture2D.whiteTexture);
                 GUI.DrawTexture(new Rect(cardRect.x, cardRect.y, 2, cardRect.height), Texture2D.whiteTexture);
@@ -1557,13 +1607,19 @@ namespace C9ClutchOperator.Unity
                     SelectTacticalOption(i);
                 }
 
-                var btnStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+                var keyStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
                 GUI.color = new Color(0f, 0.95f, 1f);
-                GUI.Label(new Rect(cardRect.x, cardRect.y + 16, cardRect.width, 34), opt.Key, btnStyle);
+                GUI.Label(new Rect(cardRect.x, cardRect.y + 14, cardRect.width, 36), $"[{i + 1}]", keyStyle);
 
-                var subBtnStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+                var titleOptStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 18,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter,
+                    wordWrap = true
+                };
                 GUI.color = Color.white;
-                GUI.Label(new Rect(cardRect.x + 12, cardRect.y + 58, cardRect.width - 24, 60), opt.Title, subBtnStyle);
+                GUI.Label(new Rect(cardRect.x + 16, cardRect.y + 54, cardRect.width - 32, 80), opt.Title, titleOptStyle);
             }
         }
 
@@ -1931,6 +1987,7 @@ namespace C9ClutchOperator.Unity
             // Draw actual mouse path
             if (_bestFlickSamplesNormalized.Count > 1)
             {
+                GUI.color = new Color(0f, 0.95f, 1f, 0.95f);
                 for (int i = 0; i < _bestFlickSamplesNormalized.Count - 1; i++)
                 {
                     Vector2 p1 = _bestFlickSamplesNormalized[i];
@@ -1940,13 +1997,15 @@ namespace C9ClutchOperator.Unity
                     float x2 = plotX + p2.x * plotW;
                     float y2 = plotY + (1f - p2.y) * plotH;
 
-                    float segW = Mathf.Max(Mathf.Abs(x2 - x1), 2f);
-                    float segH = Mathf.Max(Mathf.Abs(y2 - y1), 2f);
-                    float drawX = Mathf.Min(x1, x2);
-                    float drawY = Mathf.Min(y1, y2);
-
-                    GUI.color = new Color(0f, 0.95f, 1f, 0.9f);
-                    GUI.DrawTexture(new Rect(drawX, drawY, segW, segH), Texture2D.whiteTexture);
+                    float dist = Vector2.Distance(new Vector2(x1, y1), new Vector2(x2, y2));
+                    int steps = Mathf.Max(1, (int)(dist / 2f));
+                    for (int s = 0; s <= steps; s++)
+                    {
+                        float t = (float)s / steps;
+                        float dotX = Mathf.Lerp(x1, x2, t);
+                        float dotY = Mathf.Lerp(y1, y2, t);
+                        GUI.DrawTexture(new Rect(dotX - 1.5f, dotY - 1.5f, 3f, 3f), Texture2D.whiteTexture);
+                    }
                 }
             }
             else

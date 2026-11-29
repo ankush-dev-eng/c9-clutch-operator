@@ -49,14 +49,14 @@ namespace C9ClutchOperator.Core.Engines
                     "Post-Plant Denial Disruption",
                     "Skyline Spire",
                     ClutchPhaseType.UtilityLineup,
-                    "Quantum Core is planted on B-Site Default. 2 defenders are approaching through Catwalk. You hold an EMP suppression grenade.",
+                    "Quantum Core is planted on B-Site Default. 2 opponents are approaching through Catwalk. You hold an EMP suppression grenade.",
                     "GRID Timer: 22s remaining on core detonation. Enemies at 18m distance.",
                     12,
                     new List<TacticalAction>
                     {
-                        new TacticalAction("utility-sky-emp", "Bank EMP Grenade off Billboard to Catwalk", "Optimal: Blinds and suppresses incoming defenders, isolating the 1v1.", "LOW", 1100, true),
+                        new TacticalAction("utility-sky-emp", "Bank EMP Grenade off Billboard to Catwalk", "Optimal: Blinds and suppresses incoming opponents, isolating the 1v1.", "LOW", 1100, true),
                         new TacticalAction("utility-body-peek", "Dry Peek Catwalk with Rifle", "Disadvantages your position without using available utility.", "HIGH", 300, false),
-                        new TacticalAction("utility-core-tap", "Fake Defuse Core Without Cover", "Catwalk defenders have direct line of sight and wallbang.", "EXTREME", 150, false)
+                        new TacticalAction("utility-core-tap", "Fake Defuse Core Without Cover", "Catwalk opponents have direct line of sight and wallbang.", "EXTREME", 150, false)
                     }
                 ),
                 new ClutchScenario(
@@ -64,8 +64,8 @@ namespace C9ClutchOperator.Core.Engines
                     "1v2 Cloud9 Match Point Clutch",
                     "Abyssal Basin",
                     ClutchPhaseType.RetakeDuel,
-                    "Round 24, 12-11 Scoreline. You are the last Cloud9 operator alive in a 1v2 on A-Site. Enemy Sentinel is in Heaven; Enemy Controller is on Site.",
-                    "GRID Telemetry: Controller is tapping defusal box (half-way). Sentinel holds Heaven cross-angle.",
+                    "Match Point Decider. You are the last Cloud9 operator alive in a 1v2 on A-Site. Enemy Scout is on Tower; Enemy Anchor is on Site.",
+                    "GRID Telemetry: Anchor is tapping defusal box (half-way). Scout holds Tower cross-angle.",
                     14,
                     new List<TacticalAction>
                     {

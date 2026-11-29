@@ -124,5 +124,21 @@ namespace C9ClutchOperator.Tests
             Assert.Equal(220, liveAvg);
             Assert.Equal(liveAvg, summary.AverageResponseTimeMs);
         }
+
+        [Fact]
+        public void DetermineRank_LowAccuracySevenPercent_NeverReturnsRankB()
+        {
+            var engine = new ClutchScoringEngine();
+            engine.ResetSession();
+
+            // 1 hit out of 14 shots = 7.1% accuracy, reaction 282ms
+            engine.RegisterHit(1.0, 282.0);
+            for (int i = 0; i < 13; i++) engine.RegisterMiss();
+
+            var summary = engine.FinalizeSession("test-low-acc", "C9_TEST", engine.History);
+            Assert.True(summary.AccuracyPercentage < 10.0);
+            Assert.Equal(OperatorRank.C, summary.FinalRank);
+            Assert.Equal("Cloud9 Academy Recruit", summary.RankTitle);
+        }
     }
 }

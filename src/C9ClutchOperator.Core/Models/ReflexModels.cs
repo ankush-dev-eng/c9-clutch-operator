@@ -39,7 +39,7 @@ namespace C9ClutchOperator.Core.Models
         public static string GetDescription(this ReflexTier tier) => tier switch
         {
             ReflexTier.LightningGod => "⚡ CLUTCH GOD (Top 0.1% Esports Reflex)",
-            ReflexTier.Tier1Pro => "🏆 Cloud9 VCT Main Roster Starter",
+            ReflexTier.Tier1Pro => "🏆 Cloud9 Pro Roster Starter",
             ReflexTier.Challenger => "🎯 Challenger Tier 1 Operator",
             ReflexTier.Diamond => "🛡 Diamond Tactical Anchor",
             _ => "🌱 Cloud9 Academy Recruit"

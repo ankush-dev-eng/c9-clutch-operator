@@ -8,6 +8,7 @@ namespace C9ClutchOperator.Core.Engines
     public interface IScoringEngine
     {
         ReactionResult EvaluateAction(ClutchScenario scenario, string actionId, int responseTimeMs, double currentMultiplier);
+        int RegisterBonusPoints(int basePoints, string reason, bool countAsSuccess = true);
         SessionSummary FinalizeSession(string sessionId, string playerTag, IReadOnlyList<ReactionResult> history);
         double CalculateNextMultiplier(double currentMultiplier, bool wasSuccess);
     }
@@ -39,6 +40,20 @@ namespace C9ClutchOperator.Core.Engines
             _currentStreak = 0;
             _maxStreak = 0;
             _history.Clear();
+        }
+
+        public int RegisterBonusPoints(int basePoints, string reason, bool countAsSuccess = true)
+        {
+            int points = (int)Math.Round(basePoints * _streakMultiplier);
+            _currentScore += points;
+            if (countAsSuccess)
+            {
+                _currentStreak++;
+                if (_currentStreak > _maxStreak) _maxStreak = _currentStreak;
+                _streakMultiplier = CalculateNextMultiplier(_streakMultiplier, true);
+            }
+            _history.Add(new ReactionResult("bonus", 0, countAsSuccess, "bonus_awarded", points, _streakMultiplier, reason));
+            return points;
         }
 
         public int RegisterHit(double accuracyScore, double reactionTimeMs)
@@ -166,7 +181,7 @@ namespace C9ClutchOperator.Core.Engines
 
         public SessionSummary FinalizeSession(string sessionId, string playerTag, IReadOnlyList<ReactionResult> history)
         {
-            int totalScore = history.Sum(h => h.PointsAwarded);
+            int totalScore = _currentScore > 0 ? _currentScore : history.Sum(h => h.PointsAwarded);
             int successfulCalls = history.Count(h => h.IsSuccess);
             double accuracy = history.Count > 0 ? (double)successfulCalls / history.Count * 100.0 : 0.0;
             
@@ -213,13 +228,13 @@ namespace C9ClutchOperator.Core.Engines
             }
             if (score >= 9000 && accuracy >= 70.0 && avgTimeMs <= 340 && avgTimeMs > 0)
             {
-                return (OperatorRank.S, "Cloud9 VCT Main Roster Starter");
+                return (OperatorRank.S, "Cloud9 Pro Roster Starter");
             }
-            if (score >= 6000 && accuracy >= 60.0 && avgTimeMs <= 450 && avgTimeMs > 0)
+            if (score >= 6000 && accuracy >= 55.0 && avgTimeMs <= 450 && avgTimeMs > 0)
             {
                 return (OperatorRank.A, "Challenger Tier 1 Tactical Operator");
             }
-            if (score >= 3000 && avgTimeMs <= 600 && avgTimeMs > 0)
+            if (score >= 3500 && accuracy >= 40.0 && avgTimeMs <= 600 && avgTimeMs > 0)
             {
                 return (OperatorRank.B, "Diamond Tactical Anchor");
             }

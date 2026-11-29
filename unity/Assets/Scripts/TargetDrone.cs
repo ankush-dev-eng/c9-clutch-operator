@@ -18,8 +18,8 @@ namespace C9ClutchOperator.Unity
 #pragma warning restore CS0649
 
         [Header("Motion & Lifetime")]
-        [SerializeField] private Vector3 targetScale = new Vector3(1.2f, 1.2f, 1.2f);
-        [SerializeField] private float defaultLifetime = 2.0f;
+        [SerializeField] private Vector3 targetScale = new Vector3(2.2f, 2.2f, 2.2f);
+        [SerializeField] private float defaultLifetime = 3.2f;
 
         [Header("Hover Bob")]
         [SerializeField] private float bobAmplitude = 0.18f;
@@ -101,7 +101,7 @@ namespace C9ClutchOperator.Unity
         {
             if (!_isAlive) return;
 
-            // --- Spawn pop (EaseOutBack, 0.22s) ---
+            // --- Spawn pop (EaseOutBack, 0.22s) with Bright Peripheral Spawn Flare ---
             float popDur = 0.22f;
             float elapsed = Time.time - _spawnTime;
             if (_popping)
@@ -109,7 +109,16 @@ namespace C9ClutchOperator.Unity
                 float t = Mathf.Clamp01(elapsed / popDur);
                 float ease = EaseOutBack(t);
                 transform.localScale = Vector3.LerpUnclamped(Vector3.zero, _baseScale, ease);
-                if (t >= 1f) { transform.localScale = _baseScale; _popping = false; }
+                if (_instanceMat != null)
+                {
+                    _instanceMat.SetColor(EmissionColor, Color.Lerp(_baseEmission * 2.6f, _baseEmission, t));
+                }
+                if (t >= 1f)
+                {
+                    transform.localScale = _baseScale;
+                    if (_instanceMat != null) _instanceMat.SetColor(EmissionColor, _baseEmission);
+                    _popping = false;
+                }
             }
 
             // --- Sinusoidal hover bob (summed sines for organic feel) ---

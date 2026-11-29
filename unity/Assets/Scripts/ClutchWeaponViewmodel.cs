@@ -13,7 +13,7 @@ namespace C9ClutchOperator.Unity
     public class ClutchWeaponViewmodel : MonoBehaviour
     {
         [Header("Viewmodel Transform & Rest Pose")]
-        [SerializeField] private Vector3 restLocalPosition = new Vector3(0.28f, -0.21f, 0.38f);
+        [SerializeField] private Vector3 restLocalPosition = new Vector3(0.30f, -0.24f, 0.40f);
         [SerializeField] private Vector3 restLocalEuler = new Vector3(1.2f, -2.5f, -1.2f);
 
         [Header("Recoil Impulse Parameters")]
@@ -310,16 +310,16 @@ namespace C9ClutchOperator.Unity
             lightGo.transform.localPosition = muzzlePos;
             _muzzleFlashLight = lightGo.AddComponent<Light>();
             _muzzleFlashLight.type = LightType.Point;
-            _muzzleFlashLight.range = 4.5f;
+            _muzzleFlashLight.range = 2.0f;
             _muzzleFlashLight.color = new Color(0.2f, 0.95f, 1.0f);
-            _muzzleFlashLight.intensity = 7.5f;
+            _muzzleFlashLight.intensity = 2.8f;
             _muzzleFlashLight.enabled = false;
 
             _muzzleFlashMesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _muzzleFlashMesh.name = "Muzzle_Flash_Sprite";
             _muzzleFlashMesh.transform.parent = _weaponRoot.transform;
             _muzzleFlashMesh.transform.localPosition = muzzlePos;
-            _muzzleFlashMesh.transform.localScale = new Vector3(0.07f, 0.07f, 0.07f);
+            _muzzleFlashMesh.transform.localScale = new Vector3(0.018f, 0.018f, 0.018f); // Sharp muzzle spark (4x reduction from 0.07)
             _muzzleFlashMesh.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
             _muzzleFlashMesh.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
             DestroyImmediate(_muzzleFlashMesh.GetComponent<Collider>());

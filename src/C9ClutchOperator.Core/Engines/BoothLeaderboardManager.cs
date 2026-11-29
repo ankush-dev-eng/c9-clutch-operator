@@ -112,7 +112,7 @@ namespace C9ClutchOperator.Core.Engines
                     90.0,
                     230,
                     OperatorRank.S,
-                    "Cloud9 VCT Main Roster Starter",
+                    "Cloud9 Pro Roster Starter",
                     new List<ReactionResult>()
                 ));
                 return;

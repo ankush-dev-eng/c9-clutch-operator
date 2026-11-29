@@ -217,7 +217,7 @@ namespace C9ClutchOperator.Editor
             subTextGo.transform.parent = jumbotronRoot.transform;
             subTextGo.transform.localPosition = new Vector3(0f, -0.32f, -0.16f);
             var tmSub = subTextGo.AddComponent<TextMesh>();
-            tmSub.text = "• TOURNAMENT STAGE ARENA — VCT 2026 // LIVE TELEMETRY •";
+            tmSub.text = "• CLOUD9 GLOBAL ARENA — CHAMPIONSHIP 2026 // LIVE TELEMETRY •";
             tmSub.fontSize = 44;
             tmSub.characterSize = 0.05f;
             tmSub.alignment = TextAlignment.Center;
@@ -340,15 +340,22 @@ namespace C9ClutchOperator.Editor
             catwalkSpot.color = new Color(0.6f, 0.85f, 1.0f);
             catwalkSpot.intensity = 2.4f;
 
-            // 8. Spawn Points for Flying Threat Drones
+            // 8. Spawn Points for Flying Threat Drones (Focal Cone & Arena Lanes)
             var spawnRoot = GameObject.Find("SpawnPoints");
             if (spawnRoot != null) Object.DestroyImmediate(spawnRoot);
             spawnRoot = new GameObject("SpawnPoints");
 
-            var sp1 = CreateSpawnPoint("SP_LeftFlank", new Vector3(-6.2f, 3.6f, 4.5f), spawnRoot.transform);
-            var sp2 = CreateSpawnPoint("SP_MidCatwalk_Left", new Vector3(-4f, 5.8f, 15.5f), spawnRoot.transform);
-            var sp3 = CreateSpawnPoint("SP_MidCatwalk_Right", new Vector3(4f, 5.8f, 15.5f), spawnRoot.transform);
-            var sp4 = CreateSpawnPoint("SP_RightFlank", new Vector3(6.2f, 3.6f, 5.5f), spawnRoot.transform);
+            // Focal cone spawn points (within 12-16 degrees of crosshair for calibration & instant readability)
+            var spCenterLow = CreateSpawnPoint("SP_Center_Low", new Vector3(0.0f, 2.8f, 9.5f), spawnRoot.transform);
+            var spCenterLeft = CreateSpawnPoint("SP_Center_Left", new Vector3(-1.8f, 3.4f, 10.5f), spawnRoot.transform);
+            var spCenterRight = CreateSpawnPoint("SP_Center_Right", new Vector3(1.8f, 3.4f, 10.5f), spawnRoot.transform);
+            var spCenterHigh = CreateSpawnPoint("SP_Center_High", new Vector3(0.0f, 4.4f, 12.0f), spawnRoot.transform);
+
+            // Mid & Flank tactical lanes
+            var spCatwalkL = CreateSpawnPoint("SP_MidCatwalk_Left", new Vector3(-3.5f, 5.8f, 15.5f), spawnRoot.transform);
+            var spCatwalkR = CreateSpawnPoint("SP_MidCatwalk_Right", new Vector3(3.5f, 5.8f, 15.5f), spawnRoot.transform);
+            var spLeftFlank = CreateSpawnPoint("SP_LeftFlank", new Vector3(-5.8f, 3.6f, 7.5f), spawnRoot.transform);
+            var spRightFlank = CreateSpawnPoint("SP_RightFlank", new Vector3(5.8f, 3.6f, 7.5f), spawnRoot.transform);
 
             // 9. Drone Prototype with Kenney craft_speederA Mesh & VFX
             // Search and eradicate ALL stale, duplicate, or orphaned drone prototypes in the entire scene
@@ -368,15 +375,15 @@ namespace C9ClutchOperator.Editor
             {
                 dronePrefabGo = Object.Instantiate(kenneyDroneMesh, arenaRoot.transform);
                 dronePrefabGo.name = "TargetDrone_Prototype";
-                // Kenney speeder scaled to 0.09 gives calibrated 1.8m combat drone silhouette
-                dronePrefabGo.transform.localScale = new Vector3(0.09f, 0.09f, 0.09f);
+                // Kenney speeder scaled to 0.20 gives bold 2.5m combat drone silhouette (2.2x larger for instant reflex readability)
+                dronePrefabGo.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
                 RemapKenneyMaterials(dronePrefabGo, wallPbrMat, threatRedMat, darkCoreMat, threatRedMat);
 
                 var col = dronePrefabGo.GetComponent<Collider>();
                 if (col == null)
                 {
                     var sc = dronePrefabGo.AddComponent<SphereCollider>();
-                    sc.radius = 11f; // 11 * 0.09 = ~1.0m world hit sphere radius
+                    sc.radius = 9.5f; // 9.5 * 0.20 = 1.9m world hit sphere radius
                 }
             }
             else
@@ -384,7 +391,7 @@ namespace C9ClutchOperator.Editor
                 dronePrefabGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 dronePrefabGo.name = "TargetDrone_Prototype";
                 dronePrefabGo.transform.parent = arenaRoot.transform;
-                dronePrefabGo.transform.localScale = new Vector3(1.4f, 1.4f, 1.4f);
+                dronePrefabGo.transform.localScale = new Vector3(2.5f, 2.5f, 2.5f);
                 dronePrefabGo.GetComponent<Renderer>().sharedMaterial = threatRedMat;
             }
 
@@ -441,11 +448,15 @@ namespace C9ClutchOperator.Editor
 
             var serializedDirector = new SerializedObject(director);
             var spawnArrayProp = serializedDirector.FindProperty("droneSpawnPoints");
-            spawnArrayProp.arraySize = 4;
-            spawnArrayProp.GetArrayElementAtIndex(0).objectReferenceValue = sp1;
-            spawnArrayProp.GetArrayElementAtIndex(1).objectReferenceValue = sp2;
-            spawnArrayProp.GetArrayElementAtIndex(2).objectReferenceValue = sp3;
-            spawnArrayProp.GetArrayElementAtIndex(3).objectReferenceValue = sp4;
+            spawnArrayProp.arraySize = 8;
+            spawnArrayProp.GetArrayElementAtIndex(0).objectReferenceValue = spCenterLow;
+            spawnArrayProp.GetArrayElementAtIndex(1).objectReferenceValue = spCenterLeft;
+            spawnArrayProp.GetArrayElementAtIndex(2).objectReferenceValue = spCenterRight;
+            spawnArrayProp.GetArrayElementAtIndex(3).objectReferenceValue = spCenterHigh;
+            spawnArrayProp.GetArrayElementAtIndex(4).objectReferenceValue = spCatwalkL;
+            spawnArrayProp.GetArrayElementAtIndex(5).objectReferenceValue = spCatwalkR;
+            spawnArrayProp.GetArrayElementAtIndex(6).objectReferenceValue = spLeftFlank;
+            spawnArrayProp.GetArrayElementAtIndex(7).objectReferenceValue = spRightFlank;
 
             serializedDirector.FindProperty("dronePrefab").objectReferenceValue = prefabTargetDrone;
             serializedDirector.FindProperty("shooter").objectReferenceValue = shooter;

@@ -17,7 +17,7 @@ namespace C9ClutchOperator.Core.Models
         C = 1,          // Rookie Scout (< 3,000 pts)
         B = 2,          // Diamond Challenger (3,000 - 5,999 pts)
         A = 3,          // Tier 1 Contender (6,000 - 8,999 pts)
-        S = 4,          // Cloud9 VCT Starter (9,000 - 11,999 pts)
+        S = 4,          // Cloud9 Pro Starter (9,000 - 11,999 pts)
         SPlus = 5       // Cloud9 Stage IGL & Major MVP (>= 12,000 pts)
     }
 
