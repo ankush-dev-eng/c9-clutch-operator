@@ -11,9 +11,11 @@ namespace C9ClutchOperator.Unity
     /// </summary>
     public class TargetDrone : MonoBehaviour, ITargetable
     {
+#pragma warning disable CS0649
         [Header("Visual Components")]
         [SerializeField] private MeshRenderer droneMesh;
         [SerializeField] private ParticleSystem explosionVfx;
+#pragma warning restore CS0649
 
         [Header("Motion & Lifetime")]
         [SerializeField] private Vector3 targetScale = new Vector3(1.2f, 1.2f, 1.2f);
@@ -39,6 +41,10 @@ namespace C9ClutchOperator.Unity
         private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
         private Material _instanceMat;
         private Color _baseEmission;
+
+        public double SpawnTimeMs { get; private set; }
+        public string TargetId => gameObject.name;
+        public Vector3 InitialScreenPos { get; private set; }
 
         public bool IsPeeker => _isPeeker && _isAlive;
         public float PeekerLockOnProgress => _isPeeker ? Mathf.Clamp01((Time.time - _spawnTime) / peekerLockOnDuration) : 0f;
@@ -77,6 +83,12 @@ namespace C9ClutchOperator.Unity
 
             _remainingLifetime = lifetime > 0 ? lifetime : defaultLifetime;
             _spawnTime = Time.time;
+            SpawnTimeMs = Time.realtimeSinceStartupAsDouble * 1000.0;
+            var mainCam = Camera.main;
+            if (mainCam != null)
+            {
+                InitialScreenPos = mainCam.WorldToScreenPoint(position);
+            }
             _isAlive = true;
             _popping = true;
             _isPeeker = asPeeker;

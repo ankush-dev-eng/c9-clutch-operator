@@ -60,5 +60,32 @@ namespace C9ClutchOperator.Tests
             var tier = ReflexAnalyticsEngine.ClassifyTier(latencyMs);
             Assert.Equal(expectedTier, tier);
         }
+
+        [Fact]
+        public void EvaluateFlickForTarget_MultiTargetWave_MaintainsIndependentReactionTimes()
+        {
+            var engine = new ReflexAnalyticsEngine();
+
+            // Push background mouse movement
+            engine.PushSample(100.0, 100.0, 1000.0);
+            engine.PushSample(200.0, 200.0, 1100.0);
+            engine.PushSample(300.0, 300.0, 1200.0);
+            engine.PushSample(400.0, 400.0, 1300.0);
+            engine.PushSample(500.0, 500.0, 1400.0);
+
+            // Target 1 spawned at t=1000ms, hit at t=1250ms -> 250ms reaction
+            var res1 = engine.EvaluateFlickForTarget(1000.0, 1250.0, 350.0, 350.0, 28.0, out var samples1);
+            Assert.Equal(250.0, res1.ReactionTimeMs);
+
+            // Target 2 spawned at t=1200ms, hit at t=1420ms -> 220ms reaction
+            var res2 = engine.EvaluateFlickForTarget(1200.0, 1420.0, 500.0, 500.0, 28.0, out var samples2);
+            Assert.Equal(220.0, res2.ReactionTimeMs);
+
+            // Target 2's spawn does NOT overwrite Target 1's reaction time!
+            Assert.True(res1.ReactionTimeMs >= 130.0);
+            Assert.True(res2.ReactionTimeMs >= 130.0);
+            Assert.NotEmpty(samples1);
+            Assert.NotEmpty(samples2);
+        }
     }
 }

@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEngine;
 using UnityEditor;
 using UnityEngine.Rendering;
@@ -12,6 +13,17 @@ namespace C9ClutchOperator.Editor
     /// </summary>
     public static class ClutchArenaBuilder
     {
+        [MenuItem("Cloud9/📸 Capture Game View Screenshot")]
+        public static void CaptureGameScreenshot()
+        {
+            string capturesDir = System.IO.Path.Combine(Application.dataPath, "..", "Captures");
+            if (!System.IO.Directory.Exists(capturesDir)) System.IO.Directory.CreateDirectory(capturesDir);
+            string filename = $"Screenshot_Editor_{System.DateTime.Now:yyyyMMdd_HHmmss}.png";
+            string fullPath = System.IO.Path.Combine(capturesDir, filename);
+            ScreenCapture.CaptureScreenshot(fullPath);
+            Debug.Log($"<color=#00F0FF><b>[SCREENSHOT]</b> Saved Editor Game View: {fullPath}</color>");
+        }
+
         [MenuItem("Cloud9/⚡ Build Complete Booth Arena")]
         public static void BuildArena()
         {
@@ -41,6 +53,7 @@ namespace C9ClutchOperator.Editor
             var cam = camGo.GetComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.012f, 0.022f, 0.045f, 1f); // Deep cyber midnight navy
+            cam.nearClipPlane = 0.03f; // Low near clip so first-person weapon viewmodel never slices off
             RenderSettings.skybox = null;
 
             var camData = camGo.GetComponent<UniversalAdditionalCameraData>();
@@ -114,10 +127,10 @@ namespace C9ClutchOperator.Editor
             var lightMetalMat = CreateOrLoadMaterial("Mat_SciFi_MetalLight", new Color(0.72f, 0.78f, 0.88f), 0.85f, 0.75f);
             var darkCoreMat = CreateOrLoadMaterial("Mat_SciFi_DarkCore", new Color(0.04f, 0.05f, 0.07f), 0.45f, 0.45f);
 
-            // Calibrated HDR Emissives
-            var cyanNeonMat = CreateOrLoadMaterial("Mat_NeonCyan_HDR", new Color(0f, 0.64f, 0.88f), 0.1f, 0.9f, new Color(0f, 0.95f, 1f) * 2.2f);
-            var threatRedMat = CreateOrLoadMaterial("Mat_ThreatRed_HDR", new Color(1f, 0.15f, 0.25f), 0.1f, 0.9f, new Color(1f, 0.2f, 0.35f) * 2.5f);
-            var goldMat = CreateOrLoadMaterial("Mat_Gold_HDR", new Color(1f, 0.72f, 0f), 0.2f, 0.9f, new Color(1f, 0.75f, 0f) * 2.2f);
+            // Calibrated HDR Emissives (Tuned to 1.8x - 2.0x so geometric bevels retain specular gradients instead of flat burnout)
+            var cyanNeonMat = CreateOrLoadMaterial("Mat_NeonCyan_HDR", new Color(0f, 0.64f, 0.88f), 0.1f, 0.9f, new Color(0f, 0.95f, 1f) * 1.8f);
+            var threatRedMat = CreateOrLoadMaterial("Mat_ThreatRed_HDR", new Color(1f, 0.15f, 0.25f), 0.1f, 0.9f, new Color(1f, 0.2f, 0.35f) * 2.0f);
+            var goldMat = CreateOrLoadMaterial("Mat_Gold_HDR", new Color(1f, 0.72f, 0f), 0.2f, 0.9f, new Color(1f, 0.75f, 0f) * 1.8f);
 
             // 7. Arena Geometry Root
             var arenaRoot = GameObject.Find("Arena_Geometry");
@@ -297,38 +310,44 @@ namespace C9ClutchOperator.Editor
             var sp4 = CreateSpawnPoint("SP_RightFlank", new Vector3(6.2f, 3.6f, 5.5f), spawnRoot.transform);
 
             // 9. Drone Prototype with Kenney craft_speederA Mesh & VFX
-            var oldDrones = Object.FindObjectsByType<TargetDrone>(FindObjectsInactive.Include);
-            foreach (var d in oldDrones)
+            // Search and eradicate ALL stale, duplicate, or orphaned drone prototypes in the entire scene
+            var allStaleDrones = Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include)
+                .Where(g => g != null && (g.name.Contains("TargetDrone", System.StringComparison.OrdinalIgnoreCase) ||
+                                          g.name.Contains("PooledDrone", System.StringComparison.OrdinalIgnoreCase) ||
+                                          g.name.Contains("Auto_TargetDrone", System.StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+            foreach (var d in allStaleDrones)
             {
-                Object.DestroyImmediate(d.gameObject);
+                Object.DestroyImmediate(d);
             }
 
             GameObject dronePrefabGo = null;
             var kenneyDroneMesh = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/KenneySpace/craft_speederA.fbx");
             if (kenneyDroneMesh != null)
             {
-                dronePrefabGo = Object.Instantiate(kenneyDroneMesh);
+                dronePrefabGo = Object.Instantiate(kenneyDroneMesh, arenaRoot.transform);
                 dronePrefabGo.name = "TargetDrone_Prototype";
-                // Kenney speeder bounds are ~20m; scaled to 0.20 gives bold 4.0m combat drone with high visibility
-                dronePrefabGo.transform.localScale = new Vector3(0.20f, 0.20f, 0.20f);
+                // Kenney speeder scaled to 0.09 gives calibrated 1.8m combat drone silhouette
+                dronePrefabGo.transform.localScale = new Vector3(0.09f, 0.09f, 0.09f);
                 RemapKenneyMaterials(dronePrefabGo, wallPbrMat, threatRedMat, darkCoreMat, threatRedMat);
 
                 var col = dronePrefabGo.GetComponent<Collider>();
                 if (col == null)
                 {
                     var sc = dronePrefabGo.AddComponent<SphereCollider>();
-                    sc.radius = 10f; // in local space (10 * 0.20 = 2.0m world hit sphere)
+                    sc.radius = 11f; // 11 * 0.09 = ~1.0m world hit sphere radius
                 }
             }
             else
             {
                 dronePrefabGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 dronePrefabGo.name = "TargetDrone_Prototype";
-                dronePrefabGo.transform.localScale = new Vector3(2.0f, 2.0f, 2.0f);
+                dronePrefabGo.transform.parent = arenaRoot.transform;
+                dronePrefabGo.transform.localScale = new Vector3(1.4f, 1.4f, 1.4f);
                 dronePrefabGo.GetComponent<Renderer>().sharedMaterial = threatRedMat;
             }
 
-            dronePrefabGo.SetActive(false); // Hide prototype so it never sits as an orphan in scene
+            dronePrefabGo.SetActive(false); // Kept safely disabled under arenaRoot
             var droneComponent = dronePrefabGo.GetComponent<TargetDrone>();
             if (droneComponent == null) droneComponent = dronePrefabGo.AddComponent<TargetDrone>();
 
@@ -404,9 +423,19 @@ namespace C9ClutchOperator.Editor
             wall.transform.localScale = size;
             wall.GetComponent<Renderer>().sharedMaterial = wallMat;
 
-            // Top Trim
-            CreateNeonTrim("Trim_Top", new Vector3(pos.x, pos.y + size.y * 0.5f + 0.03f, pos.z),
-                new Vector3(size.x + 0.05f, 0.06f, size.z + 0.05f), stationRoot.transform, neonMat);
+            // Top Architectural Cap (PBR Wall Material)
+            var topCap = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            topCap.name = "Barricade_TopCap";
+            topCap.transform.parent = stationRoot.transform;
+            topCap.transform.localPosition = new Vector3(0f, size.y * 0.5f + 0.02f, 0f);
+            topCap.transform.localScale = new Vector3(size.x + 0.04f, 0.04f, size.z + 0.04f);
+            topCap.GetComponent<Renderer>().sharedMaterial = wallMat;
+
+            // Sleek Perimeter Edge Accent Neon Trims (Thin 4cm lines along edges instead of solid slab)
+            CreateNeonTrim("Trim_Front", new Vector3(pos.x, pos.y + size.y * 0.5f + 0.045f, pos.z - size.z * 0.5f),
+                new Vector3(size.x + 0.05f, 0.03f, 0.04f), stationRoot.transform, neonMat);
+            CreateNeonTrim("Trim_Back", new Vector3(pos.x, pos.y + size.y * 0.5f + 0.045f, pos.z + size.z * 0.5f),
+                new Vector3(size.x + 0.05f, 0.03f, 0.04f), stationRoot.transform, neonMat);
 
             // Flanking Energy Cell Barrels
             if (barrelFbx != null)

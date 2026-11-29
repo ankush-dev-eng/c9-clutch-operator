@@ -9,17 +9,18 @@ namespace C9ClutchOperator.Unity
     /// dynamic muzzle flash, impact spark VFX, and on-screen hitmarkers.
     /// Provides the tactile weapon feel and impact feedback essential for a commercial-grade FPS booth experience.
     /// </summary>
+    [ExecuteAlways]
     public class ClutchWeaponViewmodel : MonoBehaviour
     {
         [Header("Viewmodel Transform & Rest Pose")]
-        [SerializeField] private Vector3 restLocalPosition = new Vector3(0.28f, -0.22f, 0.48f);
-        [SerializeField] private Vector3 restLocalEuler = new Vector3(0f, -2.5f, 0f);
+        [SerializeField] private Vector3 restLocalPosition = new Vector3(0.24f, -0.16f, 0.42f);
+        [SerializeField] private Vector3 restLocalEuler = new Vector3(0f, -3.5f, 0f);
 
         [Header("Recoil Impulse Parameters")]
-        [SerializeField] private float kickZ = 0.065f;
+        [SerializeField] private float kickZ = 0.055f;
         [SerializeField] private float kickY = 0.012f;
-        [SerializeField] private float kickPitch = 5.5f;
-        [SerializeField] private float kickYaw = 1.2f;
+        [SerializeField] private float kickPitch = 4.5f;
+        [SerializeField] private float kickYaw = 1.0f;
         [SerializeField] private float returnSpeed = 16f;
 
         [Header("Weapon Sway & Breathing")]
@@ -49,8 +50,29 @@ namespace C9ClutchOperator.Unity
         private void Awake()
         {
             Instance = this;
+            EnsureCameraNearClip();
             BuildProceduralViewmodel();
             BuildImpactParticleSystem();
+        }
+
+        private void OnEnable()
+        {
+            Instance = this;
+            EnsureCameraNearClip();
+            if (_weaponRoot == null)
+            {
+                BuildProceduralViewmodel();
+            }
+        }
+
+        private void EnsureCameraNearClip()
+        {
+            var cam = GetComponent<Camera>();
+            if (cam == null) cam = Camera.main;
+            if (cam != null && cam.nearClipPlane > 0.03f)
+            {
+                cam.nearClipPlane = 0.03f;
+            }
         }
 
         private void Update()
@@ -131,23 +153,31 @@ namespace C9ClutchOperator.Unity
 
         private void BuildProceduralViewmodel()
         {
+            var existing = transform.Find("C9_PulseBlaster_Viewmodel");
+            if (existing != null)
+            {
+                DestroyImmediate(existing.gameObject);
+            }
+
             _weaponRoot = new GameObject("C9_PulseBlaster_Viewmodel");
             _weaponRoot.transform.parent = transform; // Child of camera
             _weaponRoot.transform.localPosition = restLocalPosition;
             _weaponRoot.transform.localRotation = Quaternion.Euler(restLocalEuler);
 
             // PBR Materials
-            var bodyMat = Resources.Load<Material>("Mat_DarkPanel") ??
-                          new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
-                          {
-                              color = new Color(0.08f, 0.10f, 0.14f)
-                          };
+            var bodyMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+            {
+                color = new Color(0.06f, 0.08f, 0.12f)
+            };
+            if (bodyMat.HasProperty("_Metallic")) bodyMat.SetFloat("_Metallic", 0.85f);
+            if (bodyMat.HasProperty("_Smoothness")) bodyMat.SetFloat("_Smoothness", 0.65f);
 
-            var barrelMat = Resources.Load<Material>("Mat_GlossyFloor") ??
-                            new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
-                            {
-                                color = new Color(0.65f, 0.72f, 0.82f)
-                            };
+            var barrelMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"))
+            {
+                color = new Color(0.75f, 0.82f, 0.92f)
+            };
+            if (barrelMat.HasProperty("_Metallic")) barrelMat.SetFloat("_Metallic", 0.95f);
+            if (barrelMat.HasProperty("_Smoothness")) barrelMat.SetFloat("_Smoothness", 0.85f);
 
             var cyanGlowMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
             cyanGlowMat.color = new Color(0f, 0.64f, 0.88f);
@@ -162,7 +192,7 @@ namespace C9ClutchOperator.Unity
             chassis.transform.localRotation = Quaternion.identity;
             chassis.transform.localScale = new Vector3(0.09f, 0.12f, 0.42f);
             chassis.GetComponent<Renderer>().sharedMaterial = bodyMat;
-            Destroy(chassis.GetComponent<Collider>());
+            DestroyImmediate(chassis.GetComponent<Collider>());
 
             // 2. Dual Accelerator Barrels (Titanium Rails)
             var barrel1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -172,7 +202,7 @@ namespace C9ClutchOperator.Unity
             barrel1.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             barrel1.transform.localScale = new Vector3(0.032f, 0.18f, 0.032f);
             barrel1.GetComponent<Renderer>().sharedMaterial = barrelMat;
-            Destroy(barrel1.GetComponent<Collider>());
+            DestroyImmediate(barrel1.GetComponent<Collider>());
 
             var barrel2 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             barrel2.name = "Barrel_Lower";
@@ -181,9 +211,36 @@ namespace C9ClutchOperator.Unity
             barrel2.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             barrel2.transform.localScale = new Vector3(0.028f, 0.18f, 0.028f);
             barrel2.GetComponent<Renderer>().sharedMaterial = barrelMat;
-            Destroy(barrel2.GetComponent<Collider>());
+            DestroyImmediate(barrel2.GetComponent<Collider>());
 
-            // 3. Glowing Cloud9 Cyan Energy Cell (Magazine on Left Side)
+            // Barrel Energy Conduit Rings (Glowing Emissive Bands)
+            var ring1 = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            ring1.name = "EnergyRing_Front";
+            ring1.transform.parent = _weaponRoot.transform;
+            ring1.transform.localPosition = new Vector3(0f, 0.005f, 0.36f);
+            ring1.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            ring1.transform.localScale = new Vector3(0.048f, 0.025f, 0.048f);
+            ring1.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
+            DestroyImmediate(ring1.GetComponent<Collider>());
+
+            // 3. Top Optical Sight Rail & Holographic Frame
+            var sightBase = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sightBase.name = "Sight_Base";
+            sightBase.transform.parent = _weaponRoot.transform;
+            sightBase.transform.localPosition = new Vector3(0f, 0.075f, -0.02f);
+            sightBase.transform.localScale = new Vector3(0.045f, 0.035f, 0.14f);
+            sightBase.GetComponent<Renderer>().sharedMaterial = bodyMat;
+            DestroyImmediate(sightBase.GetComponent<Collider>());
+
+            var sightGlass = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sightGlass.name = "Sight_HoloDot";
+            sightGlass.transform.parent = _weaponRoot.transform;
+            sightGlass.transform.localPosition = new Vector3(0f, 0.105f, -0.02f);
+            sightGlass.transform.localScale = new Vector3(0.012f, 0.012f, 0.005f);
+            sightGlass.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
+            DestroyImmediate(sightGlass.GetComponent<Collider>());
+
+            // 4. Glowing Cloud9 Cyan Energy Cell (Magazine on Left Side)
             var mag = GameObject.CreatePrimitive(PrimitiveType.Cube);
             mag.name = "EnergyCell_CyanGlow";
             mag.transform.parent = _weaponRoot.transform;
@@ -191,9 +248,9 @@ namespace C9ClutchOperator.Unity
             mag.transform.localRotation = Quaternion.Euler(0f, 0f, 12f);
             mag.transform.localScale = new Vector3(0.025f, 0.08f, 0.16f);
             mag.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
-            Destroy(mag.GetComponent<Collider>());
+            DestroyImmediate(mag.GetComponent<Collider>());
 
-            // 4. Muzzle Flash Point Light & Diamond Quad
+            // 5. Muzzle Flash Point Light & Diamond Quad
             var muzzlePos = new Vector3(0f, 0.035f, 0.48f);
 
             var lightGo = new GameObject("Muzzle_Flash_Light");
@@ -201,20 +258,36 @@ namespace C9ClutchOperator.Unity
             lightGo.transform.localPosition = muzzlePos;
             _muzzleFlashLight = lightGo.AddComponent<Light>();
             _muzzleFlashLight.type = LightType.Point;
-            _muzzleFlashLight.range = 3.5f;
-            _muzzleFlashLight.color = new Color(0.2f, 0.95f, 1.0f);
-            _muzzleFlashLight.intensity = 4.2f;
+            _muzzleFlashLight.range = 4.5f;
+            _muzzleFlashLight.color = new Color(0.15f, 0.95f, 1.0f);
+            _muzzleFlashLight.intensity = 5.5f;
             _muzzleFlashLight.enabled = false;
 
             _muzzleFlashMesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _muzzleFlashMesh.name = "Muzzle_Flash_Sprite";
             _muzzleFlashMesh.transform.parent = _weaponRoot.transform;
             _muzzleFlashMesh.transform.localPosition = muzzlePos;
-            _muzzleFlashMesh.transform.localScale = new Vector3(0.07f, 0.07f, 0.07f);
+            _muzzleFlashMesh.transform.localScale = new Vector3(0.09f, 0.09f, 0.09f);
             _muzzleFlashMesh.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
             _muzzleFlashMesh.GetComponent<Renderer>().sharedMaterial = cyanGlowMat;
-            Destroy(_muzzleFlashMesh.GetComponent<Collider>());
+            DestroyImmediate(_muzzleFlashMesh.GetComponent<Collider>());
             _muzzleFlashMesh.SetActive(false);
+
+            // Ensure entire viewmodel hierarchy is on Layer 2 (Ignore Raycast)
+            SetLayerRecursively(_weaponRoot, 2);
+        }
+
+        private static void SetLayerRecursively(GameObject obj, int newLayer)
+        {
+            if (obj == null) return;
+            obj.layer = newLayer;
+            foreach (Transform child in obj.transform)
+            {
+                if (child != null)
+                {
+                    SetLayerRecursively(child.gameObject, newLayer);
+                }
+            }
         }
 
         private void BuildImpactParticleSystem()

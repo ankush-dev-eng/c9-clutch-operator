@@ -29,8 +29,17 @@ namespace C9ClutchOperator.Core.Engines
 
         public IReadOnlyList<SessionSummary> GetTopRankings(int limit = 10)
         {
-            var realEntries = _entries
-                .Where(e => !e.PlayerTag.StartsWith("[DEMO]"))
+            // Deduplicate by player tag (case-insensitive) keeping personal best so the board is clean
+            var uniqueEntries = _entries
+                .GroupBy(e => e.PlayerTag.Trim(), StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderByDescending(x => x.TotalScore)
+                              .ThenByDescending(x => x.AccuracyPercentage)
+                              .ThenBy(x => x.AverageResponseTimeMs)
+                              .First())
+                .ToList();
+
+            var realEntries = uniqueEntries
+                .Where(e => !e.PlayerTag.StartsWith("[DEMO]", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(e => e.TotalScore)
                 .ThenByDescending(e => e.AccuracyPercentage)
                 .ThenBy(e => e.AverageResponseTimeMs)
@@ -41,8 +50,8 @@ namespace C9ClutchOperator.Core.Engines
                 return realEntries.Take(limit).ToList();
             }
 
-            var demoEntries = _entries
-                .Where(e => e.PlayerTag.StartsWith("[DEMO]"))
+            var demoEntries = uniqueEntries
+                .Where(e => e.PlayerTag.StartsWith("[DEMO]", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(e => e.TotalScore)
                 .ThenByDescending(e => e.AccuracyPercentage)
                 .ThenBy(e => e.AverageResponseTimeMs)

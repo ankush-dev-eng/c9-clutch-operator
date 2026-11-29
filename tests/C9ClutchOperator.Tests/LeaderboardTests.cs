@@ -40,5 +40,26 @@ namespace C9ClutchOperator.Tests
             Assert.NotNull(seeded);
             Assert.StartsWith("[DEMO]", seeded.PlayerTag);
         }
+
+        [Fact]
+        public void LeaderboardManager_DeduplicatesSamePlayerTag_KeepingPersonalBest()
+        {
+            var manager = new BoothLeaderboardManager();
+
+            var run1 = new SessionSummary("s1", "C9_ACE", 12000, 3, 80.0, 250, OperatorRank.A, "Title", new List<ReactionResult>());
+            var run2 = new SessionSummary("s2", "C9_ACE", 18500, 5, 95.0, 190, OperatorRank.SPlus, "Title", new List<ReactionResult>());
+            var run3 = new SessionSummary("s3", "C9_ACE", 14000, 4, 88.0, 220, OperatorRank.S, "Title", new List<ReactionResult>());
+
+            manager.RecordSession(run1);
+            manager.RecordSession(run2);
+            manager.RecordSession(run3);
+
+            var top = manager.GetTopRankings(10);
+            var aceEntries = top.Where(e => e.PlayerTag == "C9_ACE").ToList();
+
+            Assert.Single(aceEntries);
+            Assert.Equal(18500, aceEntries[0].TotalScore);
+            Assert.Equal("s2", aceEntries[0].SessionId);
+        }
     }
 }

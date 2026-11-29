@@ -12,6 +12,9 @@ namespace C9ClutchOperator.Unity
 {
     public interface ITargetable
     {
+        double SpawnTimeMs { get; }
+        string TargetId { get; }
+        Vector3 InitialScreenPos { get; }
         void OnHit(double reactionTimeMs, Vector3 hitPoint, Vector3 hitNormal);
     }
 
@@ -138,18 +141,29 @@ namespace C9ClutchOperator.Unity
                 var target = hit.collider.GetComponentInParent<ITargetable>();
                 if (target != null)
                 {
+                    double targetSpawnMs = target.SpawnTimeMs > 0 ? target.SpawnTimeMs : _activeStimulusTimeMs;
+                    reactionMs = targetSpawnMs > 0 ? Math.Max(clickTimeMs - targetSpawnMs, 1.0) : 0;
+
                     target.OnHit(reactionMs, hit.point, hit.normal);
                     audioSource.PlayOneShot(_proceduralHitSfx, 1.0f);
                     ClutchWeaponViewmodel.Instance?.TriggerHitmarker();
                     PunchChroma(0.42f, 0.10f); // cyan spike = "you nailed it"
 
-                    if (_activeStimulusTimeMs > 0)
+                    Debug.Log($"<color=#00FF66><b>[TARGET HIT TELEMETRY]</b> Target: {target.TargetId} | Spawn: {targetSpawnMs:F1}ms | Click: {clickTimeMs:F1}ms | Elapsed Reaction Time: {reactionMs:F1}ms</color>");
+
+                    if (targetSpawnMs > 0)
                     {
-                        var benchmark = _reflexAnalytics.EvaluateFlick(clickTimeMs);
-                        var samplesCopy = new List<MousePointerSample>(_reflexAnalytics.Samples);
+                        Vector3 screenPos = target.InitialScreenPos != Vector3.zero ? target.InitialScreenPos : _cam.WorldToScreenPoint(hit.point);
+                        var benchmark = _reflexAnalytics.EvaluateFlickForTarget(
+                            targetSpawnMs,
+                            clickTimeMs,
+                            screenPos.x,
+                            screenPos.y,
+                            28.0,
+                            out var matchedSamples);
+
                         OnFlickEvaluated?.Invoke(benchmark);
-                        OnFlickWithTrajectory?.Invoke(benchmark, samplesCopy);
-                        _activeStimulusTimeMs = -1.0;
+                        OnFlickWithTrajectory?.Invoke(benchmark, matchedSamples);
                     }
 
                     Debug.Log($"<color=#00FF66><b>[HIT!]</b> Neutralized target in {reactionMs:F0}ms!</color>");
