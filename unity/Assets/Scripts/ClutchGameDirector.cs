@@ -16,6 +16,7 @@ namespace C9ClutchOperator.Unity
         ReflexFlick,    // 0s - 25s: Drone flicks, streak multipliers
         TacticalCall,   // 25s - 40s: 3 rapid macro callouts under 3s fuse
         ClutchDefuse,   // 40s - 60s: Core defusal buzzer-beater + peeker bots
+        InitialsEntry,  // Arcade 3-letter initials [ A ] [ C ] [ E ]
         Results         // Aim DNA Scorecard + Top 10 Leaderboard
     }
 
@@ -105,6 +106,11 @@ namespace C9ClutchOperator.Unity
         private Transform _quantumCoreOrb;
         private bool _tick25Passed, _tick50Passed, _tick75Passed;
 
+        // Initials Entry State
+        private readonly char[] _initials = new char[] { 'A', 'C', 'E' };
+        private int _selectedInitialIndex = 0;
+        private float _initialsCountdown = 10f;
+
         // Kiosk & Operator Reliability
         private float _operatorExitHoldTime = 0f;
 
@@ -192,7 +198,7 @@ namespace C9ClutchOperator.Unity
             }
 
             // Kiosk Cursor Lock Discipline
-            if (_currentPhase == GamePhase.Results)
+            if (_currentPhase == GamePhase.Results || _currentPhase == GamePhase.InitialsEntry)
             {
                 if (Cursor.lockState != CursorLockMode.None)
                 {
@@ -209,11 +215,24 @@ namespace C9ClutchOperator.Unity
                 }
             }
 
+            if (_currentPhase == GamePhase.InitialsEntry)
+            {
+                UpdateInitialsEntryPhase();
+                return;
+            }
+
             if (_currentPhase == GamePhase.Results)
             {
                 if (Time.time - _lastInputTime > inactivityTimeoutSeconds)
                 {
                     StartMatch();
+                    return;
+                }
+
+                if (Keyboard.current != null && (Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.enterKey.wasPressedThisFrame))
+                {
+                    StartMatch();
+                    return;
                 }
                 return;
             }
@@ -255,10 +274,10 @@ namespace C9ClutchOperator.Unity
                 UpdateClutchDefusePhase();
             }
 
-            if (_matchTimer <= 0f && _currentPhase != GamePhase.Results)
+            if (_matchTimer <= 0f && _currentPhase != GamePhase.Results && _currentPhase != GamePhase.InitialsEntry)
             {
                 _matchTimer = 0f;
-                TransitionToPhase(GamePhase.Results);
+                TransitionToPhase(GamePhase.InitialsEntry);
             }
         }
 
@@ -313,26 +332,41 @@ namespace C9ClutchOperator.Unity
                     _defuseProgress = 0f;
                     break;
 
+                case GamePhase.InitialsEntry:
+                    RecycleAllDrones();
+                    _initialsCountdown = 10f;
+                    _selectedInitialIndex = 0;
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
+                    break;
+
                 case GamePhase.Results:
                     RecycleAllDrones();
-                    RecordSessionToLeaderboard();
+                    Cursor.lockState = CursorLockMode.None;
+                    Cursor.visible = true;
                     break;
             }
         }
 
-        private void RecordSessionToLeaderboard()
+        private void RecordSessionToLeaderboard(string tag = "C9_ACE")
         {
             try
             {
-                string tag = "C9_ACE";
                 _lastSessionSummary = _scoringEngine.FinalizeSession(Guid.NewGuid().ToString(), tag, _scoringEngine.History);
                 _leaderboard.RecordSession(_lastSessionSummary);
-                Debug.Log($"<color=#00F0FF><b>[LEADERBOARD]</b> Saved run to disk: Score {_lastSessionSummary.TotalScore} | Rank {_lastSessionSummary.FinalRank}</color>");
+                Debug.Log($"<color=#00F0FF><b>[LEADERBOARD]</b> Saved run to disk: Tag {tag} | Score {_lastSessionSummary.TotalScore} | Rank {_lastSessionSummary.FinalRank}</color>");
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[Leaderboard] Storage write notice: {ex.Message}");
             }
+        }
+
+        private void ConfirmInitials()
+        {
+            string playerTag = $"C9_{new string(_initials)}";
+            RecordSessionToLeaderboard(playerTag);
+            TransitionToPhase(GamePhase.Results);
         }
 
         #region Phase 1: Reflex
@@ -560,10 +594,10 @@ namespace C9ClutchOperator.Unity
 
         private void SpawnPeekerDrone(float lifetime)
         {
-            if (droneSpawnPoints == null || droneSpawnPoints.Length == 0) return;
+            var spawnPoint = GetFlickSpawnPoint(Camera.main);
+            if (spawnPoint == null) return;
             if (_dronePool.Count == 0) return;
 
-            var spawnPoint = droneSpawnPoints[UnityEngine.Random.Range(0, droneSpawnPoints.Length)];
             var drone = _dronePool.Dequeue();
             _activePeeker = drone;
 
@@ -597,17 +631,38 @@ namespace C9ClutchOperator.Unity
         private IEnumerator VictoryTransitionRoutine()
         {
             yield return new WaitForSeconds(1.8f);
-            TransitionToPhase(GamePhase.Results);
+            TransitionToPhase(GamePhase.InitialsEntry);
         }
         #endregion
 
         #region Spawn & Drone Management
+        private Transform GetFlickSpawnPoint(Camera cam)
+        {
+            if (droneSpawnPoints == null || droneSpawnPoints.Length == 0) return null;
+            if (cam == null) return droneSpawnPoints[UnityEngine.Random.Range(0, droneSpawnPoints.Length)];
+
+            Vector3 camPos = cam.transform.position;
+            Vector3 camFwd = cam.transform.forward;
+
+            // Filter points that require an actual flick (angular offset >= 14 degrees)
+            var validPoints = droneSpawnPoints
+                .Where(sp => sp != null && Vector3.Angle(camFwd, sp.position - camPos) >= 14f)
+                .ToList();
+
+            if (validPoints.Count > 0)
+            {
+                return validPoints[UnityEngine.Random.Range(0, validPoints.Count)];
+            }
+
+            return droneSpawnPoints[UnityEngine.Random.Range(0, droneSpawnPoints.Length)];
+        }
+
         private void SpawnRandomDrone(float lifetime)
         {
-            if (droneSpawnPoints == null || droneSpawnPoints.Length == 0) return;
+            var spawnPoint = GetFlickSpawnPoint(Camera.main);
+            if (spawnPoint == null) return;
             if (_dronePool.Count == 0) return;
 
-            var spawnPoint = droneSpawnPoints[UnityEngine.Random.Range(0, droneSpawnPoints.Length)];
             var drone = _dronePool.Dequeue();
             drone.Spawn(spawnPoint.position, spawnPoint.rotation, lifetime);
 
@@ -628,12 +683,21 @@ namespace C9ClutchOperator.Unity
             double accuracy = reactionMs < 250 ? 1.0 : (reactionMs < 400 ? 0.8 : 0.6);
             int delta = _scoringEngine.RegisterHit(accuracy, reactionMs);
 
-            _lastToast = reactionMs <= 600
-                ? $"⚡ HIT! {reactionMs:F0}ms (+{delta})"
-                : $"SLUGGISH! {reactionMs:F0}ms (+{delta})";
+            if (reactionMs < 130.0)
+            {
+                _lastToast = $"🎯 PRE-FIRE HIT! {reactionMs:F0}ms (+{delta})";
+            }
+            else if (reactionMs <= 600.0)
+            {
+                _lastToast = $"⚡ HIT! {reactionMs:F0}ms (+{delta})";
+            }
+            else
+            {
+                _lastToast = $"SLUGGISH! {reactionMs:F0}ms (+{delta})";
+            }
 
             _lastToastTime = Time.time;
-            _lastToastIsHit = reactionMs <= 600;
+            _lastToastIsHit = reactionMs <= 600.0;
         }
 
         private void HandleDroneExpired(TargetDrone drone)
@@ -669,6 +733,13 @@ namespace C9ClutchOperator.Unity
 
         private void HandleFlickWithTrajectory(FlickBenchmarkResult result, IReadOnlyList<MousePointerSample> samples)
         {
+            // Neurological sanity gate: human visual reaction floor is >= 130ms,
+            // and an intentional flick must travel at least 25 pixels across screen space.
+            if (result.ReactionTimeMs < 130.0 || result.StraightLineDistancePx < 25.0)
+            {
+                return;
+            }
+
             if (_bestFlick == null || result.FittsThroughputBps > _bestFlick.FittsThroughputBps)
             {
                 _bestFlick = result;
@@ -679,8 +750,8 @@ namespace C9ClutchOperator.Unity
                     double maxX = samples.Max(s => s.X);
                     double minY = samples.Min(s => s.Y);
                     double maxY = samples.Max(s => s.Y);
-                    double spanX = Math.Max(maxX - minX, 1.0);
-                    double spanY = Math.Max(maxY - minY, 1.0);
+                    double spanX = Math.Max(maxX - minX, 10.0);
+                    double spanY = Math.Max(maxY - minY, 10.0);
                     foreach (var s in samples)
                     {
                         float nx = (float)((s.X - minX) / spanX);
@@ -727,12 +798,14 @@ namespace C9ClutchOperator.Unity
                 mat.SetColor("_EmissionColor", new Color(1f, 0.2f, 0.35f) * 3.5f);
                 ren.sharedMaterial = mat;
                 dronePrefab = sphere.AddComponent<TargetDrone>();
-                sphere.SetActive(false);
             }
+
+            dronePrefab.gameObject.SetActive(false);
 
             for (int i = 0; i < dronePoolSize; i++)
             {
                 var drone = Instantiate(dronePrefab, transform);
+                drone.name = $"PooledDrone_{i:00}";
                 drone.gameObject.SetActive(false);
                 _dronePool.Enqueue(drone);
             }
@@ -818,6 +891,12 @@ namespace C9ClutchOperator.Unity
             Vector3 scale = new Vector3(Screen.width / nativeWidth, Screen.height / nativeHeight, 1f);
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, scale);
 
+            if (_currentPhase == GamePhase.InitialsEntry)
+            {
+                RenderInitialsEntryOverlay();
+                return;
+            }
+
             if (_currentPhase == GamePhase.Results)
             {
                 RenderAimDNAScorecard();
@@ -895,7 +974,7 @@ namespace C9ClutchOperator.Unity
                 alignment = TextAnchor.MiddleRight
             };
             GUI.color = new Color(0.7f, 0.85f, 1.0f);
-            GUI.Label(new Rect(1550, 64, 300, 28), $"MAX STREAK: {_scoringEngine.MaxStreak}x", rightSubStyle);
+            GUI.Label(new Rect(1550, 64, 300, 28), $"MAX STREAK: {_scoringEngine.MaxStreak} HITS", rightSubStyle);
 
             // Center Tactical Crosshair (960, 540)
             float cx = 960f;
@@ -917,17 +996,34 @@ namespace C9ClutchOperator.Unity
                 RenderTacticalCallOverlay();
             }
 
-            // Hit / Miss Feedback Toast (Centered at Y = 430, above crosshair and clear of pedestal)
+            // Hit / Miss Feedback Toast (Centered at Y = 365, with solid dark backing plate so it never collides with scene geometry)
             if (!string.IsNullOrEmpty(_lastToast) && Time.time - _lastToastTime < 1.4f)
             {
-                GUI.color = _lastToastIsHit ? new Color(0.2f, 1f, 0.4f) : new Color(1f, 0.25f, 0.25f);
+                float toastW = 560f;
+                float toastH = 46f;
+                float toastX = (1920f - toastW) * 0.5f;
+                float toastY = 365f;
+
+                // Dark cyber backing plate
+                GUI.color = new Color(0.04f, 0.08f, 0.14f, 0.94f);
+                GUI.DrawTexture(new Rect(toastX, toastY, toastW, toastH), Texture2D.whiteTexture);
+
+                // Accent outline
+                Color accentColor = _lastToastIsHit ? new Color(0f, 0.95f, 1f) : new Color(1f, 0.22f, 0.32f);
+                GUI.color = accentColor;
+                GUI.DrawTexture(new Rect(toastX, toastY, toastW, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(toastX, toastY + toastH - 2, toastW, 2), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(toastX, toastY, 2, toastH), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(toastX + toastW - 2, toastY, 2, toastH), Texture2D.whiteTexture);
+
                 var toastStyle = new GUIStyle(GUI.skin.label)
                 {
-                    fontSize = 28,
+                    fontSize = 22,
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter
                 };
-                GUI.Label(new Rect(0, 430, 1920, 40), _lastToast, toastStyle);
+                GUI.color = accentColor;
+                GUI.Label(new Rect(toastX, toastY, toastW, toastH), _lastToast, toastStyle);
             }
 
             // Kiosk Operator Exit Warning Overlay
@@ -1178,6 +1274,224 @@ namespace C9ClutchOperator.Unity
                 GUI.Label(new Rect(cardRect.x + 12, cardRect.y + 58, cardRect.width - 24, 60), opt.Title, subBtnStyle);
             }
         }
+
+        #region Phase: Initials Entry (Arcade Leaderboard Callsign)
+        private void UpdateInitialsEntryPhase()
+        {
+            _initialsCountdown -= Time.deltaTime;
+            if (_initialsCountdown <= 0f)
+            {
+                ConfirmInitials();
+                return;
+            }
+
+            if (Keyboard.current != null)
+            {
+                // Direct typing A-Z
+                for (Key k = Key.A; k <= Key.Z; k++)
+                {
+                    if (Keyboard.current[k].wasPressedThisFrame)
+                    {
+                        _initials[_selectedInitialIndex] = (char)('A' + (k - Key.A));
+                        _selectedInitialIndex = (_selectedInitialIndex + 1) % 3;
+                        _initialsCountdown = 10f;
+                        if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.45f);
+                        break;
+                    }
+                }
+
+                // Left / Right slot navigation
+                if (Keyboard.current.leftArrowKey.wasPressedThisFrame || Keyboard.current.aKey.wasPressedThisFrame)
+                {
+                    _selectedInitialIndex = (_selectedInitialIndex + 2) % 3;
+                    _initialsCountdown = 10f;
+                    if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.35f);
+                }
+                else if (Keyboard.current.rightArrowKey.wasPressedThisFrame || Keyboard.current.dKey.wasPressedThisFrame)
+                {
+                    _selectedInitialIndex = (_selectedInitialIndex + 1) % 3;
+                    _initialsCountdown = 10f;
+                    if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.35f);
+                }
+
+                // Up / Down letter cycling
+                if (Keyboard.current.upArrowKey.wasPressedThisFrame || Keyboard.current.wKey.wasPressedThisFrame)
+                {
+                    CycleInitial(_selectedInitialIndex, 1);
+                }
+                else if (Keyboard.current.downArrowKey.wasPressedThisFrame || Keyboard.current.sKey.wasPressedThisFrame)
+                {
+                    CycleInitial(_selectedInitialIndex, -1);
+                }
+
+                // Confirm key
+                if (Keyboard.current.enterKey.wasPressedThisFrame || Keyboard.current.spaceKey.wasPressedThisFrame || Keyboard.current.numpadEnterKey.wasPressedThisFrame)
+                {
+                    ConfirmInitials();
+                    return;
+                }
+            }
+
+            if (Mouse.current != null)
+            {
+                float scroll = Mouse.current.scroll.ReadValue().y;
+                if (scroll > 0.1f)
+                {
+                    CycleInitial(_selectedInitialIndex, 1);
+                }
+                else if (scroll < -0.1f)
+                {
+                    CycleInitial(_selectedInitialIndex, -1);
+                }
+            }
+        }
+
+        private void CycleInitial(int index, int delta)
+        {
+            char c = _initials[index];
+            int next = c - 'A' + delta;
+            if (next < 0) next = 25;
+            if (next > 25) next = 0;
+            _initials[index] = (char)('A' + next);
+            _initialsCountdown = 10f;
+            if (_milestoneClickClip != null) _audioSource.PlayOneShot(_milestoneClickClip, 0.35f);
+        }
+
+        private void RenderInitialsEntryOverlay()
+        {
+            // Dimmed cyber backdrop
+            GUI.color = new Color(0.02f, 0.04f, 0.08f, 0.96f);
+            GUI.DrawTexture(new Rect(0, 0, 1920, 1080), Texture2D.whiteTexture);
+
+            float cardW = 860f;
+            float cardH = 540f;
+            float cardX = (1920f - cardW) * 0.5f;
+            float cardY = (1080f - cardH) * 0.5f;
+
+            // Main Card Frame
+            GUI.color = new Color(0.05f, 0.09f, 0.16f, 0.96f);
+            GUI.DrawTexture(new Rect(cardX, cardY, cardW, cardH), Texture2D.whiteTexture);
+
+            // Cyan Border
+            GUI.color = new Color(0f, 0.95f, 1f, 0.9f);
+            GUI.DrawTexture(new Rect(cardX, cardY, cardW, 3), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cardX, cardY + cardH - 3, cardW, 3), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cardX, cardY, 3, cardH), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(cardX + cardW - 3, cardY, 3, cardH), Texture2D.whiteTexture);
+
+            // Header Title
+            var headerStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 32,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = new Color(0f, 0.95f, 1f);
+            GUI.Label(new Rect(cardX, cardY + 35, cardW, 40), "CLUTCH PROTOCOL COMPLETED", headerStyle);
+
+            var subHeaderStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Italic,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = new Color(0.7f, 0.88f, 1.0f);
+            GUI.Label(new Rect(cardX, cardY + 80, cardW, 28), "ENTER YOUR 3-LETTER CALLSIGN FOR THE BOOTH LEADERBOARD", subHeaderStyle);
+
+            // 3 Large Letter Slot Boxes
+            float boxW = 120f;
+            float boxH = 150f;
+            float boxGap = 40f;
+            float totalBoxesW = boxW * 3 + boxGap * 2;
+            float startBoxesX = cardX + (cardW - totalBoxesW) * 0.5f;
+            float boxesY = cardY + 140f;
+
+            for (int i = 0; i < 3; i++)
+            {
+                float bx = startBoxesX + i * (boxW + boxGap);
+                bool isSelected = (i == _selectedInitialIndex);
+
+                // Arrow Up button
+                Rect arrowUpRect = new Rect(bx + (boxW - 40) * 0.5f, boxesY - 45, 40, 36);
+                if (GUI.Button(arrowUpRect, "▲", GUI.skin.button))
+                {
+                    _selectedInitialIndex = i;
+                    CycleInitial(i, 1);
+                }
+
+                // Slot Box Background
+                Rect slotRect = new Rect(bx, boxesY, boxW, boxH);
+                GUI.color = isSelected ? new Color(0.08f, 0.18f, 0.32f, 0.98f) : new Color(0.04f, 0.08f, 0.14f, 0.92f);
+                GUI.DrawTexture(slotRect, Texture2D.whiteTexture);
+
+                // Slot Border
+                GUI.color = isSelected ? new Color(0f, 0.95f, 1f, 1f) : new Color(0.2f, 0.35f, 0.55f, 0.6f);
+                float borderThick = isSelected ? 3f : 1.5f;
+                GUI.DrawTexture(new Rect(slotRect.x, slotRect.y, slotRect.width, borderThick), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(slotRect.x, slotRect.y + slotRect.height - borderThick, slotRect.width, borderThick), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(slotRect.x, slotRect.y, borderThick, slotRect.height), Texture2D.whiteTexture);
+                GUI.DrawTexture(new Rect(slotRect.x + slotRect.width - borderThick, slotRect.y, borderThick, slotRect.height), Texture2D.whiteTexture);
+
+                // Clickable Slot
+                if (GUI.Button(slotRect, GUIContent.none, GUIStyle.none))
+                {
+                    _selectedInitialIndex = i;
+                    _initialsCountdown = 10f;
+                }
+
+                // Letter Label
+                var letterStyle = new GUIStyle(GUI.skin.label)
+                {
+                    fontSize = 72,
+                    fontStyle = FontStyle.Bold,
+                    alignment = TextAnchor.MiddleCenter
+                };
+                GUI.color = isSelected ? new Color(1f, 0.85f, 0.2f) : Color.white;
+                GUI.Label(slotRect, _initials[i].ToString(), letterStyle);
+
+                // Arrow Down button
+                Rect arrowDownRect = new Rect(bx + (boxW - 40) * 0.5f, boxesY + boxH + 8, 40, 36);
+                if (GUI.Button(arrowDownRect, "▼", GUI.skin.button))
+                {
+                    _selectedInitialIndex = i;
+                    CycleInitial(i, -1);
+                }
+            }
+
+            // Full Callsign Preview
+            float previewY = boxesY + boxH + 60;
+            var previewStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 24,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = new Color(0f, 0.95f, 1f);
+            GUI.Label(new Rect(cardX, previewY, cardW, 32), $"CALLSIGN PREVIEW: C9_{new string(_initials)}", previewStyle);
+
+            // Confirm Button
+            float btnW = 460f;
+            float btnH = 54f;
+            float btnX = cardX + (cardW - btnW) * 0.5f;
+            float btnY = previewY + 44;
+
+            GUI.color = new Color(0f, 0.85f, 1f);
+            if (GUI.Button(new Rect(btnX, btnY, btnW, btnH), "CONFIRM & VIEW AIM DNA  ➔", GUI.skin.button))
+            {
+                ConfirmInitials();
+                return;
+            }
+
+            // Countdown note
+            var autoStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 15,
+                alignment = TextAnchor.MiddleCenter
+            };
+            GUI.color = new Color(0.65f, 0.75f, 0.85f);
+            GUI.Label(new Rect(cardX, btnY + btnH + 12, cardW, 24), $"Auto-confirming in {_initialsCountdown:F0}s... (Type letters or press Enter)", autoStyle);
+        }
+        #endregion
 
         private void RenderAimDNAScorecard()
         {

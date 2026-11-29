@@ -29,12 +29,26 @@ namespace C9ClutchOperator.Core.Engines
 
         public IReadOnlyList<SessionSummary> GetTopRankings(int limit = 10)
         {
-            return _entries
+            var realEntries = _entries
+                .Where(e => !e.PlayerTag.StartsWith("[DEMO]"))
                 .OrderByDescending(e => e.TotalScore)
                 .ThenByDescending(e => e.AccuracyPercentage)
                 .ThenBy(e => e.AverageResponseTimeMs)
-                .Take(limit)
                 .ToList();
+
+            if (realEntries.Count >= limit)
+            {
+                return realEntries.Take(limit).ToList();
+            }
+
+            var demoEntries = _entries
+                .Where(e => e.PlayerTag.StartsWith("[DEMO]"))
+                .OrderByDescending(e => e.TotalScore)
+                .ThenByDescending(e => e.AccuracyPercentage)
+                .ThenBy(e => e.AverageResponseTimeMs)
+                .ToList();
+
+            return realEntries.Concat(demoEntries).Take(limit).ToList();
         }
 
         public int GetPlayerRank(string sessionId)

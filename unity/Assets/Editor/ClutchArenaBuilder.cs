@@ -53,6 +53,9 @@ namespace C9ClutchOperator.Editor
             var shooter = camGo.GetComponent<ClutchRaycastShooter>();
             if (shooter == null) shooter = camGo.AddComponent<ClutchRaycastShooter>();
 
+            var viewmodel = camGo.GetComponent<ClutchWeaponViewmodel>();
+            if (viewmodel == null) viewmodel = camGo.AddComponent<ClutchWeaponViewmodel>();
+
             var audioSource = camGo.GetComponent<AudioSource>();
             if (audioSource == null) audioSource = camGo.AddComponent<AudioSource>();
 
@@ -294,9 +297,13 @@ namespace C9ClutchOperator.Editor
             var sp4 = CreateSpawnPoint("SP_RightFlank", new Vector3(6.2f, 3.6f, 5.5f), spawnRoot.transform);
 
             // 9. Drone Prototype with Kenney craft_speederA Mesh & VFX
-            var dronePrefabGo = GameObject.Find("TargetDrone_Prototype");
-            if (dronePrefabGo != null) Object.DestroyImmediate(dronePrefabGo);
+            var oldDrones = Object.FindObjectsByType<TargetDrone>(FindObjectsInactive.Include);
+            foreach (var d in oldDrones)
+            {
+                Object.DestroyImmediate(d.gameObject);
+            }
 
+            GameObject dronePrefabGo = null;
             var kenneyDroneMesh = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Models/KenneySpace/craft_speederA.fbx");
             if (kenneyDroneMesh != null)
             {
@@ -321,6 +328,7 @@ namespace C9ClutchOperator.Editor
                 dronePrefabGo.GetComponent<Renderer>().sharedMaterial = threatRedMat;
             }
 
+            dronePrefabGo.SetActive(false); // Hide prototype so it never sits as an orphan in scene
             var droneComponent = dronePrefabGo.GetComponent<TargetDrone>();
             if (droneComponent == null) droneComponent = dronePrefabGo.AddComponent<TargetDrone>();
 

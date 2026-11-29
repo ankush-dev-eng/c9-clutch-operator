@@ -42,6 +42,7 @@ namespace C9ClutchOperator.Unity
         private double _activeStimulusTimeMs = -1.0;
         private readonly ReflexAnalyticsEngine _reflexAnalytics = new();
         private LineRenderer _tracer;
+        private Vector2 _virtualAimPos = new Vector2(960f, 540f);
 
         public event Action<bool, double> OnShotFired; // isHit, reactionTimeMs
         public event Action<FlickBenchmarkResult> OnFlickEvaluated;
@@ -54,6 +55,10 @@ namespace C9ClutchOperator.Unity
 
             if (audioSource == null) audioSource = gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake = false;
+
+            // Ensure first-person weapon viewmodel is active on the camera rig
+            var viewmodel = GetComponent<ClutchWeaponViewmodel>();
+            if (viewmodel == null) gameObject.AddComponent<ClutchWeaponViewmodel>();
 
             // Generate procedural audio clips so sounds work immediately without external files
             _proceduralFireSfx = CreateProceduralAudio(440, 0.07f, true);  // Punchy laser pop
@@ -70,11 +75,13 @@ namespace C9ClutchOperator.Unity
 
         private void Update()
         {
-            // Record continuous pointer trajectory
+            // Record continuous pointer trajectory (tracks delta in locked cursor mode so flicks produce real curves)
             if (Mouse.current != null)
             {
-                Vector2 mousePos = Mouse.current.position.ReadValue();
-                _reflexAnalytics.PushSample(mousePos.x, mousePos.y, Time.realtimeSinceStartupAsDouble * 1000.0);
+                Vector2 delta = Mouse.current.delta.ReadValue();
+                _virtualAimPos.x = Mathf.Clamp(_virtualAimPos.x + delta.x * 2.5f, 100f, 1820f);
+                _virtualAimPos.y = Mathf.Clamp(_virtualAimPos.y - delta.y * 2.5f, 100f, 980f);
+                _reflexAnalytics.PushSample(_virtualAimPos.x, _virtualAimPos.y, Time.realtimeSinceStartupAsDouble * 1000.0);
             }
 
             // Dual input check: New Input System OR Legacy Input
@@ -102,6 +109,7 @@ namespace C9ClutchOperator.Unity
             Vector3 screenPos = _cam.WorldToScreenPoint(worldPos);
             _activeStimulusTimeMs = Time.realtimeSinceStartupAsDouble * 1000.0;
             _reflexAnalytics.StartStimulus(_activeStimulusTimeMs, screenPos.x, screenPos.y, radiusPx);
+            _reflexAnalytics.PushSample(_virtualAimPos.x, _virtualAimPos.y, _activeStimulusTimeMs);
         }
 
         private void TryFire()
@@ -112,7 +120,10 @@ namespace C9ClutchOperator.Unity
             double clickTimeMs = Time.realtimeSinceStartupAsDouble * 1000.0;
             double reactionMs = _activeStimulusTimeMs > 0 ? clickTimeMs - _activeStimulusTimeMs : 0;
 
-            // Fire SFX + small trauma nudge on fire (not hit)
+            // Weapon Viewmodel procedural recoil punch & muzzle flash
+            ClutchWeaponViewmodel.Instance?.PlayFireRecoil();
+
+            // Fire SFX + small trauma nudge on fire
             audioSource.PlayOneShot(_proceduralFireSfx, 0.8f);
             FixedClutchCameraController.Instance?.TriggerTrauma(0.15f);
 
@@ -129,8 +140,8 @@ namespace C9ClutchOperator.Unity
                 {
                     target.OnHit(reactionMs, hit.point, hit.normal);
                     audioSource.PlayOneShot(_proceduralHitSfx, 1.0f);
-                    // Chromatic aberration: cyan spike = "you nailed it"
-                    PunchChroma(0.42f, 0.10f);
+                    ClutchWeaponViewmodel.Instance?.TriggerHitmarker();
+                    PunchChroma(0.42f, 0.10f); // cyan spike = "you nailed it"
 
                     if (_activeStimulusTimeMs > 0)
                     {
@@ -145,6 +156,11 @@ namespace C9ClutchOperator.Unity
                     OnShotFired?.Invoke(true, reactionMs);
                     StartCoroutine(FireTracerRoutine(targetPoint));
                     return;
+                }
+                else
+                {
+                    // Wall / environment impact spark VFX
+                    ClutchWeaponViewmodel.Instance?.SpawnImpact(hit.point, hit.normal);
                 }
             }
 

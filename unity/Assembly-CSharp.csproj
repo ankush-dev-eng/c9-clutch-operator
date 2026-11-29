@@ -54,6 +54,7 @@
   <ItemGroup>
     <Compile Include="Assets\Scripts\BackdropPulse.cs" />
     <Compile Include="Assets\Scripts\ClutchRaycastShooter.cs" />
+    <Compile Include="Assets\Scripts\ClutchWeaponViewmodel.cs" />
     <Compile Include="Assets\TutorialInfo\Readme.cs" />
     <Compile Include="Assets\Scripts\CoreTestProbe.cs" />
     <Compile Include="Assets\Scripts\FixedClutchCameraController.cs" />
