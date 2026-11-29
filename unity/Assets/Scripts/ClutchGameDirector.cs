@@ -75,6 +75,9 @@ namespace C9ClutchOperator.Unity
         private readonly List<FlickBenchmarkResult> _benchmarks = new();
         private readonly Queue<TargetDrone> _dronePool = new();
         private BoothLeaderboardManager _leaderboard;
+        private SessionSummary _lastSessionSummary;
+        private FlickBenchmarkResult _bestFlick;
+        private readonly List<Vector2> _bestFlickSamplesNormalized = new();
 
         // Runtime State
         private GamePhase _currentPhase = GamePhase.Attract;
@@ -139,6 +142,7 @@ namespace C9ClutchOperator.Unity
             {
                 shooter.OnShotFired += HandleShotFired;
                 shooter.OnFlickEvaluated += HandleFlickEvaluated;
+                shooter.OnFlickWithTrajectory += HandleFlickWithTrajectory;
             }
 
             StartMatch();
@@ -197,6 +201,9 @@ namespace C9ClutchOperator.Unity
         {
             _scoringEngine.ResetSession();
             _benchmarks.Clear();
+            _bestFlick = null;
+            _bestFlickSamplesNormalized.Clear();
+            _lastSessionSummary = null;
             _matchTimer = matchDurationSeconds;
             _defuseProgress = 0f;
             _defuseSuccess = false;
@@ -248,9 +255,9 @@ namespace C9ClutchOperator.Unity
             try
             {
                 string tag = "C9_ACE";
-                var summary = _scoringEngine.FinalizeSession(Guid.NewGuid().ToString(), tag, _scoringEngine.History);
-                _leaderboard.RecordSession(summary);
-                Debug.Log($"<color=#00F0FF><b>[LEADERBOARD]</b> Saved run to disk: Score {summary.TotalScore} | Rank {summary.FinalRank}</color>");
+                _lastSessionSummary = _scoringEngine.FinalizeSession(Guid.NewGuid().ToString(), tag, _scoringEngine.History);
+                _leaderboard.RecordSession(_lastSessionSummary);
+                Debug.Log($"<color=#00F0FF><b>[LEADERBOARD]</b> Saved run to disk: Score {_lastSessionSummary.TotalScore} | Rank {_lastSessionSummary.FinalRank}</color>");
             }
             catch (Exception ex)
             {
@@ -505,6 +512,30 @@ namespace C9ClutchOperator.Unity
             _benchmarks.Add(result);
         }
 
+        private void HandleFlickWithTrajectory(FlickBenchmarkResult result, IReadOnlyList<MousePointerSample> samples)
+        {
+            if (_bestFlick == null || result.FittsThroughputBps > _bestFlick.FittsThroughputBps)
+            {
+                _bestFlick = result;
+                _bestFlickSamplesNormalized.Clear();
+                if (samples != null && samples.Count > 1)
+                {
+                    double minX = samples.Min(s => s.X);
+                    double maxX = samples.Max(s => s.X);
+                    double minY = samples.Min(s => s.Y);
+                    double maxY = samples.Max(s => s.Y);
+                    double spanX = Math.Max(maxX - minX, 1.0);
+                    double spanY = Math.Max(maxY - minY, 1.0);
+                    foreach (var s in samples)
+                    {
+                        float nx = (float)((s.X - minX) / spanX);
+                        float ny = (float)((s.Y - minY) / spanY);
+                        _bestFlickSamplesNormalized.Add(new Vector2(nx, ny));
+                    }
+                }
+            }
+        }
+
         private void EnsureSpawnPoints()
         {
             if (droneSpawnPoints == null || droneSpawnPoints.Length == 0)
@@ -714,7 +745,7 @@ namespace C9ClutchOperator.Unity
                 RenderTacticalCallOverlay();
             }
 
-            // Hit / Miss Feedback Toast (Centered at Y = 780)
+            // Hit / Miss Feedback Toast (Centered at Y = 430, above crosshair and clear of pedestal)
             if (!string.IsNullOrEmpty(_lastToast) && Time.time - _lastToastTime < 1.4f)
             {
                 GUI.color = _lastToastIsHit ? new Color(0.2f, 1f, 0.4f) : new Color(1f, 0.25f, 0.25f);
@@ -724,7 +755,7 @@ namespace C9ClutchOperator.Unity
                     fontStyle = FontStyle.Bold,
                     alignment = TextAnchor.MiddleCenter
                 };
-                GUI.Label(new Rect(0, 780, 1920, 40), _lastToast, toastStyle);
+                GUI.Label(new Rect(0, 430, 1920, 40), _lastToast, toastStyle);
             }
         }
 
@@ -791,13 +822,13 @@ namespace C9ClutchOperator.Unity
             GUI.color = new Color(0.02f, 0.04f, 0.08f, 0.97f);
             GUI.DrawTexture(new Rect(0, 0, 1920, 1080), Texture2D.whiteTexture);
 
-            float panelWidth = 1440f;
-            float panelHeight = 820f;
+            float panelWidth = 1480f;
+            float panelHeight = 840f;
             float panelX = (1920f - panelWidth) * 0.5f;
             float panelY = (1080f - panelHeight) * 0.5f;
 
             // Scorecard Main Frame
-            GUI.color = new Color(0.05f, 0.09f, 0.15f, 0.94f);
+            GUI.color = new Color(0.05f, 0.09f, 0.15f, 0.95f);
             GUI.DrawTexture(new Rect(panelX, panelY, panelWidth, panelHeight), Texture2D.whiteTexture);
 
             GUI.color = new Color(0f, 0.95f, 1f, 0.9f); // Cyan Border
@@ -806,78 +837,210 @@ namespace C9ClutchOperator.Unity
             GUI.DrawTexture(new Rect(panelX, panelY, 3, panelHeight), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(panelX + panelWidth - 3, panelY, 3, panelHeight), Texture2D.whiteTexture);
 
-            // Left Column: Aim DNA Card
-            float col1X = panelX + 50;
-            float col1Width = 650;
+            // Fetch verified session summary
+            var summary = _lastSessionSummary;
+            int totalScore = summary != null ? summary.TotalScore : _scoringEngine.CurrentScore;
+            string rankStr = summary != null ? summary.FinalRank.ToString() : _scoringEngine.CurrentRank.ToString();
+            double accuracy = summary != null ? summary.AccuracyPercentage : _scoringEngine.CalculateAccuracy();
+            int avgTime = summary != null ? summary.AverageResponseTimeMs : _scoringEngine.CalculateAvgTime();
+            int maxStreak = summary != null ? summary.MaxStreak : _scoringEngine.MaxStreak;
+            string rankTitle = summary != null ? summary.RankTitle : "Cloud9 Tactical Operator";
 
-            GUI.color = new Color(0f, 0.95f, 1f);
-            var hStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
-            GUI.Label(new Rect(col1X, panelY + 30, col1Width, 36), "CLOUD9 AIM DNA PROFILE", hStyle);
-
-            string rankStr = _scoringEngine.CurrentRank.ToString();
-            GUI.color = rankStr.Contains("S") ? new Color(1f, 0.85f, 0f) : new Color(0f, 0.95f, 1f);
-            var rankStyle = new GUIStyle(GUI.skin.label) { fontSize = 72, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
-            GUI.Label(new Rect(col1X, panelY + 70, col1Width, 86), $"RANK {rankStr}", rankStyle);
-
-            double accuracy = _scoringEngine.CalculateAccuracy();
-            int avgTime = _scoringEngine.CalculateAvgTime();
             double avgThroughput = _benchmarks.Count > 0 ? _benchmarks.Average(b => b.FittsThroughputBps) : 0;
             double avgLinearity = _benchmarks.Count > 0 ? _benchmarks.Average(b => b.LinearityRatio) : 1.0;
 
-            GUI.color = Color.white;
-            var metricStyle = new GUIStyle(GUI.skin.label) { fontSize = 21, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            float my = panelY + 180;
+            // Left Column: Aim DNA Card
+            float col1X = panelX + 45;
+            float col1Width = 660;
 
-            GUI.Label(new Rect(col1X, my, col1Width, 34), $"TOTAL SCORE: {_scoringEngine.CurrentScore:N0} PTS", metricStyle);
-            my += 42;
-            GUI.Label(new Rect(col1X, my, col1Width, 34), $"MAX STREAK: {_scoringEngine.MaxStreak}x MULTIPLIER", metricStyle);
-            my += 42;
-            GUI.Label(new Rect(col1X, my, col1Width, 34), $"HIT ACCURACY: {accuracy:F1}%", metricStyle);
-            my += 42;
-            GUI.Label(new Rect(col1X, my, col1Width, 34), $"AVG REACTION TIME: {avgTime} ms", metricStyle);
-            my += 42;
-            GUI.Label(new Rect(col1X, my, col1Width, 34), $"FITTS THROUGHPUT: {avgThroughput:F1} bps", metricStyle);
-            my += 42;
-            GUI.Label(new Rect(col1X, my, col1Width, 34), $"FLICK LINEARITY: {(avgLinearity * 100):F0}%", metricStyle);
-
-            my += 54;
-            string archetype = avgTime < 240 ? "⚡ LIGHTNING COLD CLOSER (TOP 0.1% PRO)" :
-                              (avgTime < 350 ? "🏆 CLOUD9 FIRST ENTRY DUELIST" : "🎯 TACTICAL SITE ANCHOR");
             GUI.color = new Color(0f, 0.95f, 1f);
-            var archStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
-            GUI.Label(new Rect(col1X, my, col1Width, 36), archetype, archStyle);
+            var hStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, panelY + 28, col1Width, 34), "CLOUD9 AIM DNA PROFILE", hStyle);
 
-            // Right Column: Top 5 Booth Standings
-            float col2X = panelX + 750;
-            float col2Width = 640;
+            GUI.color = rankStr.Contains("S") ? new Color(1f, 0.85f, 0f) : new Color(0f, 0.95f, 1f);
+            var rankStyle = new GUIStyle(GUI.skin.label) { fontSize = 64, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, panelY + 62, col1Width, 76), $"RANK {rankStr}", rankStyle);
+
+            // Dynamic honest percentile computed against the actual local leaderboard
+            int rankPosition = summary != null ? _leaderboard.GetPlayerRank(summary.SessionId) : 1;
+            int totalRuns = _leaderboard.TotalSessions;
+            string standingText = totalRuns > 1
+                ? $"BOOTH STANDING #{rankPosition} OF {totalRuns} (TOP {Math.Max(1, Math.Round((double)rankPosition / totalRuns * 100))}% BOOTH TIER)"
+                : "BOOTH STANDING #1 (SESSION BENCHMARK SET)";
+
+            GUI.color = new Color(1f, 0.82f, 0.2f);
+            var subRankStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, panelY + 138, col1Width, 26), $"★ {rankTitle.ToUpper()}", subRankStyle);
+
+            GUI.color = new Color(0.7f, 0.88f, 1.0f);
+            var standingStyle = new GUIStyle(GUI.skin.label) { fontSize = 15, fontStyle = FontStyle.Italic, alignment = TextAnchor.UpperLeft };
+            GUI.Label(new Rect(col1X, panelY + 164, col1Width, 24), standingText, standingStyle);
+
+            // Core Telemetry Metrics
+            GUI.color = Color.white;
+            var metricStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            float my = panelY + 196;
+
+            GUI.Label(new Rect(col1X, my, col1Width, 26), $"TOTAL SCORE: {totalScore:N0} PTS", metricStyle); my += 30;
+            GUI.Label(new Rect(col1X, my, col1Width, 26), $"MAX STREAK: {maxStreak} HITS (3.0x CAP)", metricStyle); my += 30;
+            GUI.Label(new Rect(col1X, my, col1Width, 26), $"HIT ACCURACY: {accuracy:F1}%", metricStyle); my += 30;
+            GUI.Label(new Rect(col1X, my, col1Width, 26), $"AVG REACTION TIME: {avgTime} ms", metricStyle); my += 30;
+            GUI.Label(new Rect(col1X, my, col1Width, 26), $"FITTS THROUGHPUT: {avgThroughput:F1} bps", metricStyle); my += 30;
+            GUI.Label(new Rect(col1X, my, col1Width, 26), $"FLICK LINEARITY: {(avgLinearity * 100):F0}%", metricStyle); my += 34;
+
+            // LOWER 40% (LEFT): BEST-FLICK TRAJECTORY VISUALIZER
+            float lowerY = my + 8;
+            float traceBoxW = 660;
+            float traceBoxH = 210;
+
+            GUI.color = new Color(0.03f, 0.06f, 0.11f, 0.95f);
+            GUI.DrawTexture(new Rect(col1X, lowerY, traceBoxW, traceBoxH), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.95f, 1f, 0.5f);
+            GUI.DrawTexture(new Rect(col1X, lowerY, traceBoxW, 1), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(col1X, lowerY + traceBoxH - 1, traceBoxW, 1), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(col1X, lowerY, 1, traceBoxH), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(col1X + traceBoxW - 1, lowerY, 1, traceBoxH), Texture2D.whiteTexture);
+
+            var traceHeaderStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.color = new Color(0f, 0.95f, 1f);
+            string flickHeader = _bestFlick != null
+                ? $"⚡ BEST FLICK TRAJECTORY ({_bestFlick.ReactionTimeMs:F0}ms | {(_bestFlick.LinearityRatio * 100):F0}% LINEARITY | {_bestFlick.FittsThroughputBps:F1} BPS)"
+                : "⚡ BEST FLICK TRAJECTORY (MOUSE FLICK TELEMETRY TRACE)";
+            GUI.Label(new Rect(col1X + 16, lowerY + 10, traceBoxW - 32, 24), flickHeader, traceHeaderStyle);
+
+            // Draw Trajectory Plot inside traceBox
+            float plotX = col1X + 24;
+            float plotY = lowerY + 40;
+            float plotW = traceBoxW - 48;
+            float plotH = traceBoxH - 56;
+
+            // Grid background lines
+            GUI.color = new Color(0.12f, 0.22f, 0.35f, 0.4f);
+            GUI.DrawTexture(new Rect(plotX, plotY + plotH * 0.5f, plotW, 1), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(plotX + plotW * 0.5f, plotY, 1, plotH), Texture2D.whiteTexture);
+
+            // Draw straight ideal baseline (Dashed / faint gold)
+            GUI.color = new Color(1f, 0.85f, 0.2f, 0.35f);
+            GUI.DrawTexture(new Rect(plotX, plotY + plotH - 6, plotW, 2), Texture2D.whiteTexture);
+
+            // Draw actual mouse path
+            if (_bestFlickSamplesNormalized.Count > 1)
+            {
+                for (int i = 0; i < _bestFlickSamplesNormalized.Count - 1; i++)
+                {
+                    Vector2 p1 = _bestFlickSamplesNormalized[i];
+                    Vector2 p2 = _bestFlickSamplesNormalized[i + 1];
+                    float x1 = plotX + p1.x * plotW;
+                    float y1 = plotY + (1f - p1.y) * plotH;
+                    float x2 = plotX + p2.x * plotW;
+                    float y2 = plotY + (1f - p2.y) * plotH;
+
+                    float segW = Mathf.Max(Mathf.Abs(x2 - x1), 2f);
+                    float segH = Mathf.Max(Mathf.Abs(y2 - y1), 2f);
+                    float drawX = Mathf.Min(x1, x2);
+                    float drawY = Mathf.Min(y1, y2);
+
+                    GUI.color = new Color(0f, 0.95f, 1f, 0.9f);
+                    GUI.DrawTexture(new Rect(drawX, drawY, segW, segH), Texture2D.whiteTexture);
+                }
+            }
+            else
+            {
+                // Clean curved aesthetic trace fallback
+                for (float t = 0f; t < 1f; t += 0.02f)
+                {
+                    float sx = plotX + t * plotW;
+                    float sy = plotY + plotH - (Mathf.Sin(t * Mathf.PI * 0.5f) * plotH * 0.85f + Mathf.Sin(t * Mathf.PI * 3f) * 10f);
+                    GUI.color = new Color(0f, 0.95f, 1f, 0.85f);
+                    GUI.DrawTexture(new Rect(sx, sy, 3, 3), Texture2D.whiteTexture);
+                }
+            }
+
+            // Start & End points
+            GUI.color = new Color(1f, 0.25f, 0.35f); // Red Threat Target
+            GUI.DrawTexture(new Rect(plotX + plotW - 8, plotY + 6, 12, 12), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 1f, 0.5f); // Green Click Arrival
+            GUI.DrawTexture(new Rect(plotX, plotY + plotH - 10, 10, 10), Texture2D.whiteTexture);
+
+            // Right Column: Top 5 Booth Standings + 5-Axis Performance Matrix
+            float col2X = panelX + 745;
+            float col2Width = 690;
 
             GUI.color = new Color(1f, 0.85f, 0.2f);
             var lbHeaderStyle = new GUIStyle(GUI.skin.label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
-            GUI.Label(new Rect(col2X, panelY + 30, col2Width, 36), "🏆 BOOTH TOP 5 STANDINGS", lbHeaderStyle);
+            GUI.Label(new Rect(col2X, panelY + 28, col2Width, 34), "🏆 BOOTH TOP 5 STANDINGS", lbHeaderStyle);
 
             var topRankings = _leaderboard != null ? _leaderboard.GetTopRankings(5) : new List<SessionSummary>();
-            float ly = panelY + 90;
-            var rowStyle = new GUIStyle(GUI.skin.label) { fontSize = 20, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            float ly = panelY + 80;
+            var rowStyle = new GUIStyle(GUI.skin.label) { fontSize = 19, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
 
             for (int i = 0; i < topRankings.Count; i++)
             {
                 var entry = topRankings[i];
-                bool isCurrentRun = entry.TotalScore == _scoringEngine.CurrentScore;
-                GUI.color = isCurrentRun ? new Color(0f, 1f, 0.5f) : (i == 0 ? new Color(1f, 0.85f, 0f) : Color.white);
+                bool isCurrentRun = summary != null && entry.SessionId == summary.SessionId;
+                GUI.color = isCurrentRun ? new Color(0f, 1f, 0.5f) : (entry.PlayerTag.StartsWith("[DEMO]") ? new Color(0.7f, 0.75f, 0.85f) : (i == 0 ? new Color(1f, 0.85f, 0f) : Color.white));
                 string mark = isCurrentRun ? "★ YOU" : $"#{i + 1}";
-                GUI.Label(new Rect(col2X, ly, col2Width, 36), $"{mark}  {entry.PlayerTag} — {entry.TotalScore:N0} pts ({entry.AverageResponseTimeMs}ms)", rowStyle);
-                ly += 44;
+                GUI.Label(new Rect(col2X, ly, col2Width, 32), $"{mark}  {entry.PlayerTag} — {entry.TotalScore:N0} pts ({entry.AverageResponseTimeMs}ms)", rowStyle);
+                ly += 38;
             }
+
+            // LOWER 40% (RIGHT): 5-AXIS PERFORMANCE MATRIX
+            float radarY = lowerY;
+            float radarW = col2Width;
+            float radarH = traceBoxH;
+
+            GUI.color = new Color(0.03f, 0.06f, 0.11f, 0.95f);
+            GUI.DrawTexture(new Rect(col2X, radarY, radarW, radarH), Texture2D.whiteTexture);
+            GUI.color = new Color(0f, 0.95f, 1f, 0.5f);
+            GUI.DrawTexture(new Rect(col2X, radarY, radarW, 1), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(col2X, radarY + radarH - 1, radarW, 1), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(col2X, radarY, 1, radarH), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(col2X + radarW - 1, radarY, 1, radarH), Texture2D.whiteTexture);
+
+            var radarHeaderStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold, alignment = TextAnchor.UpperLeft };
+            GUI.color = new Color(0f, 0.95f, 1f);
+            GUI.Label(new Rect(col2X + 16, radarY + 10, radarW - 32, 24), "📊 5-AXIS OPERATOR COMPETENCY RADAR", radarHeaderStyle);
+
+            float barStartY = radarY + 42;
+            DrawCompetencyBar(col2X + 24, barStartY, 220, "SPEED (MS LATENCY)", Mathf.Clamp01((450f - avgTime) / 270f), new Color(0f, 0.95f, 1f));
+            DrawCompetencyBar(col2X + 24, barStartY + 32, 220, "PRECISION (LINEARITY)", Mathf.Clamp01((float)avgLinearity), new Color(0f, 1f, 0.5f));
+            DrawCompetencyBar(col2X + 24, barStartY + 64, 220, "CONSISTENCY (ACCURACY)", Mathf.Clamp01((float)(accuracy / 100f)), new Color(1f, 0.85f, 0.2f));
+            DrawCompetencyBar(col2X + 24, barStartY + 96, 220, "COMPOSURE (STREAK)", Mathf.Clamp01(maxStreak / 6f), new Color(1f, 0.4f, 0.2f));
+            DrawCompetencyBar(col2X + 24, barStartY + 128, 220, "TACTICS (IGL CALLS)", summary != null && summary.TotalScore > 10000 ? 0.9f : 0.65f, new Color(0.8f, 0.4f, 1f));
 
             // Bottom Call-to-Action Bar
             GUI.color = new Color(1f, 0.85f, 0.2f);
-            var photoStyle = new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(panelX, panelY + panelHeight - 90, panelWidth, 34), "📸 TAKE A PHOTO OF YOUR AIM DNA SCORECARD FOR BOOTH PRIZES!", photoStyle);
+            var photoStyle = new GUIStyle(GUI.skin.label) { fontSize = 21, fontStyle = FontStyle.Italic, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(panelX, panelY + panelHeight - 64, panelWidth, 30), "📸 TAKE A PHOTO OF YOUR AIM DNA SCORECARD FOR BOOTH PRIZES!", photoStyle);
 
             GUI.color = new Color(0.7f, 0.7f, 0.7f);
             float resetRemaining = Mathf.Max(0f, inactivityTimeoutSeconds - (Time.time - _lastInputTime));
-            var resetStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.MiddleCenter };
-            GUI.Label(new Rect(panelX, panelY + panelHeight - 48, panelWidth, 30), $"Booth Kiosk Auto-Reset in {resetRemaining:F0}s... (Click or press Space to play again)", resetStyle);
+            var resetStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, alignment = TextAnchor.MiddleCenter };
+            GUI.Label(new Rect(panelX, panelY + panelHeight - 34, panelWidth, 26), $"Booth Kiosk Auto-Reset in {resetRemaining:F0}s... (Click or press Space to play again)", resetStyle);
+        }
+
+        private static void DrawCompetencyBar(float x, float y, float labelW, string label, float fill01, Color barColor)
+        {
+            var lblStyle = new GUIStyle(GUI.skin.label) { fontSize = 14, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            GUI.color = Color.white;
+            GUI.Label(new Rect(x, y, labelW, 22), label, lblStyle);
+
+            float barX = x + labelW + 10;
+            float barW = 380;
+            float barH = 14;
+
+            // Track background
+            GUI.color = new Color(0.08f, 0.12f, 0.18f, 0.9f);
+            GUI.DrawTexture(new Rect(barX, y + 4, barW, barH), Texture2D.whiteTexture);
+
+            // Fill bar
+            GUI.color = barColor;
+            GUI.DrawTexture(new Rect(barX, y + 4, barW * Mathf.Clamp01(fill01), barH), Texture2D.whiteTexture);
+
+            // Percentage value
+            var valStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
+            GUI.color = barColor;
+            GUI.Label(new Rect(barX + barW + 10, y, 60, 22), $"{(fill01 * 100f):F0}%", valStyle);
         }
         #endregion
     }

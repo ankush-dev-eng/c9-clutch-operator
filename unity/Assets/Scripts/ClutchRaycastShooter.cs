@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -44,6 +45,7 @@ namespace C9ClutchOperator.Unity
 
         public event Action<bool, double> OnShotFired; // isHit, reactionTimeMs
         public event Action<FlickBenchmarkResult> OnFlickEvaluated;
+        public event Action<FlickBenchmarkResult, IReadOnlyList<MousePointerSample>> OnFlickWithTrajectory;
 
         private void Awake()
         {
@@ -133,7 +135,9 @@ namespace C9ClutchOperator.Unity
                     if (_activeStimulusTimeMs > 0)
                     {
                         var benchmark = _reflexAnalytics.EvaluateFlick(clickTimeMs);
+                        var samplesCopy = new List<MousePointerSample>(_reflexAnalytics.Samples);
                         OnFlickEvaluated?.Invoke(benchmark);
+                        OnFlickWithTrajectory?.Invoke(benchmark, samplesCopy);
                         _activeStimulusTimeMs = -1.0;
                     }
 

@@ -84,9 +84,10 @@ namespace C9ClutchOperator.Editor
             // 5. Materials Setup with High-Dynamic Range (HDR) Emissives
             var floorMat = CreateOrLoadMaterial("Mat_GlossyFloor", new Color(0.04f, 0.06f, 0.09f), 0.25f, 0.85f);
             var wallMat = CreateOrLoadMaterial("Mat_DarkPanel", new Color(0.08f, 0.12f, 0.18f), 0.5f, 0.55f);
-            var cyanNeonMat = CreateOrLoadMaterial("Mat_NeonCyan_HDR", new Color(0f, 0.64f, 0.88f), 0.1f, 0.9f, new Color(0f, 0.95f, 1f) * 4.0f);
-            var threatRedMat = CreateOrLoadMaterial("Mat_ThreatRed_HDR", new Color(1f, 0.15f, 0.25f), 0.1f, 0.9f, new Color(1f, 0.2f, 0.35f) * 4.2f);
-            var goldMat = CreateOrLoadMaterial("Mat_Gold_HDR", new Color(1f, 0.72f, 0f), 0.2f, 0.9f, new Color(1f, 0.75f, 0f) * 3.5f);
+            // Calibrated HDR Emissives (2.2x - 2.5x) so shapes maintain depth gradients without blooming to flat white
+            var cyanNeonMat = CreateOrLoadMaterial("Mat_NeonCyan_HDR", new Color(0f, 0.64f, 0.88f), 0.1f, 0.9f, new Color(0f, 0.95f, 1f) * 2.2f);
+            var threatRedMat = CreateOrLoadMaterial("Mat_ThreatRed_HDR", new Color(1f, 0.15f, 0.25f), 0.1f, 0.9f, new Color(1f, 0.2f, 0.35f) * 2.5f);
+            var goldMat = CreateOrLoadMaterial("Mat_Gold_HDR", new Color(1f, 0.72f, 0f), 0.2f, 0.9f, new Color(1f, 0.75f, 0f) * 2.2f);
 
             // 6. Geometry Arena Root with Edge Trims & Reflection Probe
             var arenaRoot = GameObject.Find("Arena_Geometry");

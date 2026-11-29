@@ -105,5 +105,24 @@ namespace C9ClutchOperator.Tests
             Assert.Equal(3.0, engine.StreakMultiplier); // Climbs to 3.0x max multiplier
             Assert.True(engine.CurrentRank == OperatorRank.S || engine.CurrentRank == OperatorRank.SPlus);
         }
+
+        [Fact]
+        public void CalculateAvgTime_MatchesFinalizeSessionAverageResponseTimeMs()
+        {
+            var engine = new ClutchScoringEngine();
+            engine.ResetSession();
+
+            engine.RegisterHit(1.0, 200.0);
+            engine.RegisterHit(0.9, 240.0);
+            engine.RegisterMiss(); // Miss with 0ms should NOT skew avg reaction time!
+            engine.RegisterHit(1.0, 220.0);
+
+            int liveAvg = engine.CalculateAvgTime();
+            var summary = engine.FinalizeSession("test-sync", "C9_TEST", engine.History);
+
+            // Average of (200 + 240 + 220) / 3 = 220ms
+            Assert.Equal(220, liveAvg);
+            Assert.Equal(liveAvg, summary.AverageResponseTimeMs);
+        }
     }
 }

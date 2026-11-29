@@ -170,8 +170,8 @@ namespace C9ClutchOperator.Core.Engines
             int successfulCalls = history.Count(h => h.IsSuccess);
             double accuracy = history.Count > 0 ? (double)successfulCalls / history.Count * 100.0 : 0.0;
             
-            int avgTime = history.Count > 0 
-                ? (int)Math.Round(history.Average(h => h.ResponseTimeMs)) 
+            int avgTime = history.Any(h => h.IsSuccess && h.ResponseTimeMs > 0)
+                ? (int)Math.Round(history.Where(h => h.IsSuccess && h.ResponseTimeMs > 0).Average(h => h.ResponseTimeMs)) 
                 : 0;
 
             // Calculate max streak

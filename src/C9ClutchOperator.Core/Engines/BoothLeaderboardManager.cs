@@ -18,6 +18,9 @@ namespace C9ClutchOperator.Core.Engines
             LoadFromDisk();
         }
 
+        public IReadOnlyList<SessionSummary> AllEntries => _entries;
+        public int TotalSessions => _entries.Count;
+
         public void RecordSession(SessionSummary session)
         {
             _entries.Add(session);
@@ -34,6 +37,17 @@ namespace C9ClutchOperator.Core.Engines
                 .ToList();
         }
 
+        public int GetPlayerRank(string sessionId)
+        {
+            var sorted = _entries
+                .OrderByDescending(e => e.TotalScore)
+                .ThenByDescending(e => e.AccuracyPercentage)
+                .ThenBy(e => e.AverageResponseTimeMs)
+                .ToList();
+            int idx = sorted.FindIndex(e => e.SessionId == sessionId);
+            return idx >= 0 ? idx + 1 : sorted.Count + 1;
+        }
+
         public void ClearLeaderboard()
         {
             _entries.Clear();
@@ -44,10 +58,10 @@ namespace C9ClutchOperator.Core.Engines
         {
             if (string.IsNullOrEmpty(_storageFilePath) || !File.Exists(_storageFilePath))
             {
-                // Seed default booth test champions
+                // Seed default booth demo champions (explicitly tagged [DEMO] for transparency)
                 _entries.Add(new SessionSummary(
                     "c9-booth-seed-1",
-                    "C9_OXY",
+                    "[DEMO] C9_OXY",
                     14500,
                     5,
                     100.0,
@@ -58,7 +72,7 @@ namespace C9ClutchOperator.Core.Engines
                 ));
                 _entries.Add(new SessionSummary(
                     "c9-booth-seed-2",
-                    "C9_Xeppaa",
+                    "[DEMO] C9_Xeppaa",
                     12800,
                     4,
                     92.5,
@@ -69,7 +83,7 @@ namespace C9ClutchOperator.Core.Engines
                 ));
                 _entries.Add(new SessionSummary(
                     "c9-booth-seed-3",
-                    "C9_meL",
+                    "[DEMO] C9_meL",
                     11900,
                     4,
                     90.0,
@@ -85,15 +99,21 @@ namespace C9ClutchOperator.Core.Engines
             {
                 string json = File.ReadAllText(_storageFilePath);
                 var loaded = JsonSerializer.Deserialize<List<SessionSummary>>(json);
-                if (loaded != null)
+                if (loaded != null && loaded.Count > 0)
                 {
                     _entries.Clear();
                     _entries.AddRange(loaded);
                 }
             }
-            catch
+            catch (Exception)
             {
-                // Fallback gracefully
+                // If corrupted, preserve a backup and re-initialize gracefully
+                try
+                {
+                    string backupPath = _storageFilePath + ".corrupt.bak";
+                    if (File.Exists(_storageFilePath)) File.Copy(_storageFilePath, backupPath, true);
+                }
+                catch { }
             }
         }
 
@@ -109,7 +129,11 @@ namespace C9ClutchOperator.Core.Engines
                     Directory.CreateDirectory(dir);
                 }
                 string json = JsonSerializer.Serialize(_entries, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_storageFilePath, json);
+                // Atomic save: write to temp file first, then overwrite destination
+                string tempFile = _storageFilePath + ".tmp";
+                File.WriteAllText(tempFile, json);
+                File.Copy(tempFile, _storageFilePath, true);
+                try { File.Delete(tempFile); } catch { }
             }
             catch
             {

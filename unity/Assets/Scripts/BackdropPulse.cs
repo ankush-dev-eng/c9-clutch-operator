@@ -32,10 +32,11 @@ namespace C9ClutchOperator.Unity
                 ? ClutchGameDirector.Instance.CurrentMultiplier 
                 : 1.0;
 
-            float pulseSpeed = (float)(2.0 + multiplier * 2.5); // Faster pulse at higher streak
+            float pulseSpeed = (float)(1.8 + multiplier * 1.5); // Smooth pulse at higher streak
             float sine = (Mathf.Sin(Time.time * pulseSpeed) + 1f) * 0.5f; // 0.0 to 1.0
 
-            float intensity = (float)(1.5f + (multiplier - 1.0) * 1.8f + sine * 1.5f);
+            // Calibrated HDR range (1.2x - 2.4x) so bloom maintains gradient falloff and doesn't clip to flat solid color
+            float intensity = (float)(1.2f + (multiplier - 1.0) * 0.45f + sine * 0.4f);
             Color activeColor = multiplier >= 2.5 ? Color.Lerp(baseColor, clutchGodColor, sine) : baseColor;
 
             _instancedMat.SetColor(EmissionColorId, activeColor * intensity);
